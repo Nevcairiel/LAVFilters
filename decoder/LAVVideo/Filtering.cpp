@@ -213,6 +213,10 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
             m_FilterPrevFrame = *pFrame;
             memset(m_FilterPrevFrame.data, 0, sizeof(m_FilterPrevFrame.data));
             m_FilterPrevFrame.destruct = nullptr;
+            m_FilterPrevFrame.priv_data = nullptr;
+            // The side data remains owned by the original frame
+            m_FilterPrevFrame.side_data = nullptr;
+            m_FilterPrevFrame.side_data_count = 0;
         }
         else
         {
@@ -222,9 +226,6 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
                 return S_OK;
             }
             *pFrame = m_FilterPrevFrame;
-            // The saved frame only supplies metadata and does not own its side data.
-            pFrame->side_data = nullptr;
-            pFrame->side_data_count = 0;
         }
 
         if ((ret = av_buffersrc_write_frame(m_pFilterBufferSrc, in_frame)) < 0)
