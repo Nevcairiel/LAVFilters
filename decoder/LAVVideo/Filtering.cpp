@@ -225,7 +225,20 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
 
         if ((ret = av_buffersrc_write_frame(m_pFilterBufferSrc, in_frame)) < 0)
         {
+            DbgLog((LOG_TRACE, 10, L"::Filter(): Sending the frame to the filter failed with code %d", ret));
             av_frame_free(&in_frame);
+
+            // Flush frames have no image to deliver
+            if (bFlush)
+            {
+                ReleaseFrame(&pFrame);
+                return E_FAIL;
+            }
+
+            // A reference-counted pFrame is owned by in_frame, and was released with it
+            if (refcountedFrame)
+                return E_FAIL;
+
             goto deliver;
         }
 
