@@ -42,10 +42,12 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
 {
     int ret = 0;
     BOOL bFlush = pFrame->flags & LAV_FRAME_FLAG_FLUSH;
-    if (m_Decoder.IsInterlaced(FALSE) && m_settings.DeintMode != DeintMode_Disable &&
-        m_settings.SWDeintMode != SWDeintMode_None &&
-        ((bFlush && m_pFilterGraph) || pFrame->format == LAVPixFmt_YUV420 || pFrame->format == LAVPixFmt_YUV422 ||
-         pFrame->format == LAVPixFmt_NV12 || pFrame->format == LAVPixFmt_YUV422bX))
+    // An existing graph can always be flushed, even if new frames would no longer be filtered
+    if ((bFlush && m_pFilterGraph) ||
+        (m_Decoder.IsInterlaced(FALSE) && m_settings.DeintMode != DeintMode_Disable &&
+         m_settings.SWDeintMode != SWDeintMode_None &&
+         (pFrame->format == LAVPixFmt_YUV420 || pFrame->format == LAVPixFmt_YUV422 ||
+          pFrame->format == LAVPixFmt_NV12 || pFrame->format == LAVPixFmt_YUV422bX)))
     {
         AVPixelFormat ff_pixfmt = bFlush ? AV_PIX_FMT_NONE : getFFPixelFormatFromLAV(pFrame->format, pFrame->bpp);
 
@@ -301,6 +303,10 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
     }
     else
     {
+        // This frame is not filtered, deliver any delayed frames before it and close the graph
+        if (m_pFilterGraph)
+            Filter(GetFlushFrame());
+
         m_filterPixFmt = LAVPixFmt_None;
     deliver:
         return DeliverToRenderer(pFrame);
