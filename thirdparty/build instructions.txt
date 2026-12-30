@@ -66,3 +66,9 @@ PREFIX=/tmp/install
 
 64-bit
 ./configure --prefix=$PREFIX --disable-shared -build=i686-w64-mingw32 --host=x86_64-w64-mingw32 --without-threads --without-python --without-ftp --without-http
+
+----------------------------------------------
+nv-codec-headers
+
+Headers only, shared by 32-bit and 64-bit.
+Copy include/ffnvcodec into thirdparty/common/include, and update "Version" in thirdparty/common/lib/pkgconfig/ffnvcodec.pc
