@@ -73,6 +73,8 @@ configure() (
     --enable-avisynth               \
     --enable-d3d11va                \
     --enable-dxva2                  \
+    --enable-ffnvcodec              \
+    --enable-nvdec                  \
     --enable-schannel               \
     --enable-zlib                   \
     --build-suffix=-lav             \
@@ -91,6 +93,8 @@ configure() (
     EXTRA_CFLAGS="${EXTRA_CFLAGS} -MD"
     EXTRA_LDFLAGS="${EXTRA_LDFLAGS} -NODEFAULTLIB:libcmt"
   fi
+
+  export PKG_CONFIG_PATH="$PKG_CONFIG_PATH:../thirdparty/common/lib/pkgconfig/"
 
   sh configure --toolchain=msvc --extra-cflags="${EXTRA_CFLAGS}" --extra-ldflags="${EXTRA_LDFLAGS}" ${OPTIONS}
 )
