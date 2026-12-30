@@ -2424,7 +2424,7 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
         // Channel re-mapping and sample format conversion
         ASSERT(m_pFrame->nb_samples > 0);
         av_channel_layout_copy(&out.layout, &m_pFrame->ch_layout);
-        out.dwSamplesPerSec = m_pAVCtx->sample_rate;
+        out.dwSamplesPerSec = m_pFrame->sample_rate;
 
         if (out.layout.order == AV_CHANNEL_ORDER_UNSPEC)
         {
@@ -2434,9 +2434,9 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
         }
 
         out.nSamples = m_pFrame->nb_samples;
-        DWORD dwPCMSize = out.nSamples * out.layout.nb_channels * av_get_bytes_per_sample(m_pAVCtx->sample_fmt);
-        DWORD dwPCMSizeAligned =
-            FFALIGN(out.nSamples, 32) * out.layout.nb_channels * av_get_bytes_per_sample(m_pAVCtx->sample_fmt);
+        DWORD dwPCMSize = out.nSamples * out.layout.nb_channels * av_get_bytes_per_sample((AVSampleFormat)m_pFrame->format);
+        DWORD dwPCMSizeAligned = FFALIGN(out.nSamples, 32) * out.layout.nb_channels *
+                                 av_get_bytes_per_sample((AVSampleFormat)m_pFrame->format);
 
         if (m_pFrame->decode_error_flags & FF_DECODE_ERROR_INVALID_BITSTREAM)
         {
@@ -2448,7 +2448,7 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
             }
         }
 
-        switch (m_pAVCtx->sample_fmt)
+        switch (m_pFrame->format)
         {
         case AV_SAMPLE_FMT_U8:
             out.bBuffer->Allocate(dwPCMSizeAligned);
@@ -2480,7 +2480,7 @@ HRESULT CLAVAudio::DecodeReceive(HRESULT *hrDeliver)
             {
                 for (int ch = 0; ch < out.layout.nb_channels; ++ch)
                 {
-                    *pDataOut = (float)((double *)m_pFrame->data[0])[ch + i * m_pAVCtx->ch_layout.nb_channels];
+                    *pDataOut = (float)((double *)m_pFrame->data[0])[ch + i * m_pFrame->ch_layout.nb_channels];
                     pDataOut++;
                 }
             }
