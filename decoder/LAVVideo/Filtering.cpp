@@ -52,9 +52,11 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
         AVPixelFormat ff_pixfmt = bFlush ? AV_PIX_FMT_NONE : getFFPixelFormatFromLAV(pFrame->format, pFrame->bpp);
 
         if (!bFlush && (!m_pFilterGraph || pFrame->format != m_filterPixFmt || pFrame->bpp != m_filterBpp ||
-                        pFrame->width != m_filterWidth || pFrame->height != m_filterHeight))
+                        pFrame->width != m_filterWidth || pFrame->height != m_filterHeight ||
+                        m_settings.SWDeintMode != m_filterDeintMode ||
+                        m_settings.SWDeintOutput != m_filterDeintOutput))
         {
-            // Deliver delayed frames with the old format before reconfiguring the graph.
+            // Deliver delayed frames with the old configuration before reconfiguring the graph.
             if (m_pFilterGraph)
                 Filter(GetFlushFrame());
 
@@ -70,6 +72,8 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
             m_filterBpp = pFrame->bpp;
             m_filterWidth = pFrame->width;
             m_filterHeight = pFrame->height;
+            m_filterDeintMode = (LAVSWDeintModes)m_settings.SWDeintMode;
+            m_filterDeintOutput = (LAVDeintOutput)m_settings.SWDeintOutput;
 
             char args[512];
 
@@ -122,18 +126,18 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
             inputs->pad_idx = 0;
             inputs->next = nullptr;
 
-            if (m_settings.SWDeintMode == SWDeintMode_YADIF)
+            if (m_filterDeintMode == SWDeintMode_YADIF)
                 _snprintf_s(args, sizeof(args), "yadif=mode=%s:parity=auto:deint=interlaced",
-                            (m_settings.SWDeintOutput == DeintOutput_FramePerField) ? "send_field" : "send_frame");
-            else if (m_settings.SWDeintMode == SWDeintMode_W3FDIF_Simple)
+                            (m_filterDeintOutput == DeintOutput_FramePerField) ? "send_field" : "send_frame");
+            else if (m_filterDeintMode == SWDeintMode_W3FDIF_Simple)
                 _snprintf_s(args, sizeof(args), "w3fdif=filter=simple:deint=interlaced:mode=%s:parity=auto",
-                            (m_settings.SWDeintOutput == DeintOutput_FramePerField) ? "field" : "frame");
-            else if (m_settings.SWDeintMode == SWDeintMode_W3FDIF_Complex)
+                            (m_filterDeintOutput == DeintOutput_FramePerField) ? "field" : "frame");
+            else if (m_filterDeintMode == SWDeintMode_W3FDIF_Complex)
                 _snprintf_s(args, sizeof(args), "w3fdif=filter=complex:deint=interlaced:mode=%s:parity=auto",
-                            (m_settings.SWDeintOutput == DeintOutput_FramePerField) ? "field" : "frame");
-            else if (m_settings.SWDeintMode == SWDeintMode_BWDIF)
+                            (m_filterDeintOutput == DeintOutput_FramePerField) ? "field" : "frame");
+            else if (m_filterDeintMode == SWDeintMode_BWDIF)
                 _snprintf_s(args, sizeof(args), "bwdif=mode=%s:parity=auto:deint=interlaced",
-                            (m_settings.SWDeintOutput == DeintOutput_FramePerField) ? "send_field" : "send_frame");
+                            (m_filterDeintOutput == DeintOutput_FramePerField) ? "send_field" : "send_frame");
             else
                 ASSERT(0);
 
@@ -242,8 +246,8 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
             goto deliver;
         }
 
-        BOOL bFramePerField =
-            (m_settings.SWDeintMode != SWDeintMode_None && m_settings.SWDeintOutput == DeintOutput_FramePerField);
+        // Use the output mode of the graph, the settings may have changed since it was created
+        BOOL bFramePerField = (m_filterDeintOutput == DeintOutput_FramePerField);
 
         AVFrame *out_frame = av_frame_alloc();
         HRESULT hrDeliver = S_OK;
