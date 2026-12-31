@@ -611,6 +611,13 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv_rgb)
     if (inputFormat == LAVPixFmt_YUV420bX || inputFormat == LAVPixFmt_YUV422bX || inputFormat == LAVPixFmt_YUV444bX)
         inputFormat = (LAVPixelFormat)(inputFormat - 1);
 
+    // MSB aligned 4:4:4 is the same as 16-bit
+    if (inputFormat == LAVPixFmt_YUV444bXMSB)
+    {
+        inputFormat = LAVPixFmt_YUV444;
+        shift = 8;
+    }
+
     // P010 and P210 have the data in the high bits, so set shift appropriately
     if (inputFormat == LAVPixFmt_P016 || inputFormat == LAVPixFmt_P216)
         shift = 8;

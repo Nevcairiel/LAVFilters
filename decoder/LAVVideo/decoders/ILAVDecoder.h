@@ -42,6 +42,7 @@ typedef enum LAVPixelFormat {
 
     LAVPixFmt_YUV444,      ///< YUV 4:4:4, 8 bit
     LAVPixFmt_YUV444bX,    ///< YUV 4:4:4, 9-16 bit
+    LAVPixFmt_YUV444bXMSB, ///< YUV 4:4:4, 10 to 16-bit, MSB aligned
 
     /* packed/half-packed YUV */
     LAVPixFmt_NV12,        ///< YUV 4:2:0, U/V interleaved

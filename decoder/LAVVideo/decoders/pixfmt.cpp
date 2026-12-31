@@ -27,6 +27,7 @@ static LAVPixFmtDesc lav_pixfmt_desc[] = {
     {2, 3, {1, 2, 2}, {1, 1, 1}}, ///< LAVPixFmt_YUV422bX
     {1, 3, {1, 1, 1}, {1, 1, 1}}, ///< LAVPixFmt_YUV444
     {2, 3, {1, 1, 1}, {1, 1, 1}}, ///< LAVPixFmt_YUV444bX
+    {2, 3, {1, 1, 1}, {1, 1, 1}}, ///< LAVPixFmt_YUV444bXMSB
     {1, 2, {1, 1}, {1, 2}},       ///< LAVPixFmt_NV12
     {2, 1, {1}, {1}},             ///< LAVPixFmt_YUY2
     {2, 2, {1, 1}, {1, 2}},       ///< LAVPixFmt_P016
@@ -94,6 +95,10 @@ AVPixelFormat getFFPixelFormatFromLAV(LAVPixelFormat pixFmt, int bpp)
                       : ((bpp == 10) ? AV_PIX_FMT_YUV444P10LE
                                      : ((bpp == 12) ? AV_PIX_FMT_YUV444P12LE
                                                     : ((bpp == 14) ? AV_PIX_FMT_YUV444P14LE : AV_PIX_FMT_YUV444P16LE)));
+            break;
+        case LAVPixFmt_YUV444bXMSB:
+            fmt = (bpp <= 10) ? AV_PIX_FMT_YUV444P10MSBLE
+                              : ((bpp <= 12) ? AV_PIX_FMT_YUV444P12MSBLE : AV_PIX_FMT_YUV444P16LE);
             break;
         case LAVPixFmt_P016: fmt = (bpp <= 10) ? AV_PIX_FMT_P010LE : AV_PIX_FMT_P016LE; break;
         case LAVPixFmt_P216: fmt = (bpp <= 10) ? AV_PIX_FMT_P210LE : AV_PIX_FMT_P216LE; break;
@@ -217,6 +222,11 @@ static AVPixelFormatMapping ff_pix_map[] = {
     {AV_PIX_FMT_Y216BE, LAVPixFmt_Y216, TRUE, 16},
     {AV_PIX_FMT_Y216LE, LAVPixFmt_Y216, FALSE, 16},
 
+    {AV_PIX_FMT_YUV444P10MSBLE, LAVPixFmt_YUV444bXMSB, FALSE, 10},
+    {AV_PIX_FMT_YUV444P10MSBBE, LAVPixFmt_YUV444bXMSB, TRUE, 10},
+    {AV_PIX_FMT_YUV444P12MSBLE, LAVPixFmt_YUV444bXMSB, FALSE, 12},
+    {AV_PIX_FMT_YUV444P12MSBBE, LAVPixFmt_YUV444bXMSB, TRUE, 12},
+
     {AV_PIX_FMT_DXVA2_VLD, LAVPixFmt_DXVA2, FALSE},
     {AV_PIX_FMT_D3D11, LAVPixFmt_D3D11, FALSE},
 };
@@ -281,8 +291,8 @@ AVPixelFormatMapping getFFToLAVPixFmtMapping(AVPixelFormat pixfmt)
     }
 
     if (result.lavpixfmt != LAVPixFmt_YUV420bX && result.lavpixfmt != LAVPixFmt_YUV422bX &&
-        result.lavpixfmt != LAVPixFmt_YUV444bX && result.lavpixfmt != LAVPixFmt_P016 &&
-        result.lavpixfmt != LAVPixFmt_P216 && result.lavpixfmt != LAVPixFmt_Y216)
+        result.lavpixfmt != LAVPixFmt_YUV444bX && result.lavpixfmt != LAVPixFmt_YUV444bXMSB &&
+        result.lavpixfmt != LAVPixFmt_P016 && result.lavpixfmt != LAVPixFmt_P216 && result.lavpixfmt != LAVPixFmt_Y216)
         result.bpp = 8;
 
     return result;

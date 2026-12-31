@@ -26,6 +26,10 @@
 
 template <int nv12> DECLARE_CONV_FUNC_IMPL(convert_yuv_yv_nv12_dither_le)
 {
+    // The samples are in the high bits already
+    if (inputFormat == LAVPixFmt_YUV444bXMSB)
+        bpp = 16;
+
     const ptrdiff_t inYStride = srcStride[0];
     const ptrdiff_t inUVStride = srcStride[1];
 

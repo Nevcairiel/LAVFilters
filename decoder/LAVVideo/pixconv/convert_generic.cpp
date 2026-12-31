@@ -543,8 +543,8 @@ HRESULT CLAVPixFmtConverter::ConvertToY416(const uint8_t *const src[4], const pt
 
     BYTE *pTmpBuffer = nullptr;
 
-    int shift = (16 - m_InBpp);
-    if (m_InputPixFmt != LAVPixFmt_YUV444bX)
+    int shift = (m_InputPixFmt == LAVPixFmt_YUV444bXMSB) ? 0 : (16 - m_InBpp);
+    if (m_InputPixFmt != LAVPixFmt_YUV444bX && m_InputPixFmt != LAVPixFmt_YUV444bXMSB)
     {
         uint8_t *tmp[4] = {nullptr};
         ptrdiff_t tmpStride[4] = {0};
@@ -712,10 +712,11 @@ HRESULT CLAVPixFmtConverter::ConvertTov410(const uint8_t *const src[4], const pt
     const uint16_t *v = nullptr;
     ptrdiff_t sourceStride = 0;
     bool b9Bit = false;
+    bool bMSB = false;
 
     BYTE *pTmpBuffer = nullptr;
 
-    if (m_InputPixFmt != LAVPixFmt_YUV444bX || m_InBpp > 10)
+    if ((m_InputPixFmt != LAVPixFmt_YUV444bX && m_InputPixFmt != LAVPixFmt_YUV444bXMSB) || m_InBpp > 10)
     {
         uint8_t *tmp[4] = {nullptr};
         ptrdiff_t tmpStride[4] = {0};
@@ -749,7 +750,8 @@ HRESULT CLAVPixFmtConverter::ConvertTov410(const uint8_t *const src[4], const pt
         v = (uint16_t *)src[2];
         sourceStride = srcStride[0] / 2;
 
-        b9Bit = (m_InBpp == 9);
+        bMSB = (m_InputPixFmt == LAVPixFmt_YUV444bXMSB);
+        b9Bit = (m_InBpp == 9 && !bMSB);
     }
 
 #define YUV444_v410_PACK *idst++ = ((uv & 0x3FF) << 2) | ((yv & 0x3FF) << 12) | ((vv & 0x3FF) << 22);
@@ -761,6 +763,12 @@ HRESULT CLAVPixFmtConverter::ConvertTov410(const uint8_t *const src[4], const pt
         yv <<= 1;
         uv <<= 1;
         vv <<= 1;
+    }
+    else if (bMSB)
+    {
+        yv >>= 6;
+        uv >>= 6;
+        vv >>= 6;
     }
     YUV444_v410_PACK YUV444_PACKED_LOOP_END(y, u, v, out, sourceStride, dstStride[0])
 

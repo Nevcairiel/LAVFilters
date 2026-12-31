@@ -32,7 +32,10 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv444_y410)
 
     const ptrdiff_t inStride = srcStride[0] >> 1;
     const ptrdiff_t outStride = dstStride[0];
-    int shift = 10 - bpp;
+
+    // MSB aligned pixels are moved down to 10-bit, everything else is moved up
+    const int shiftRight = (inputFormat == LAVPixFmt_YUV444bXMSB) ? 6 : 0;
+    const int shift = (inputFormat == LAVPixFmt_YUV444bXMSB) ? 0 : 10 - bpp;
 
     ptrdiff_t line, i;
 
@@ -50,11 +53,12 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv444_y410)
         for (i = 0; i < width; i += 8)
         {
             PIXCONV_LOAD_PIXEL8_ALIGNED(xmm0, (y + i));
-            xmm0 = _mm_slli_epi16(xmm0, shift);
+            xmm0 = _mm_slli_epi16(_mm_srli_epi16(xmm0, shiftRight), shift);
             PIXCONV_LOAD_PIXEL8_ALIGNED(xmm1, (u + i));
-            xmm1 = _mm_slli_epi16(xmm1, shift);
+            xmm1 = _mm_slli_epi16(_mm_srli_epi16(xmm1, shiftRight), shift);
             PIXCONV_LOAD_PIXEL8_ALIGNED(xmm2, (v + i));
-            xmm2 = _mm_slli_epi16(xmm2, shift + 4); // +4 so its directly aligned properly (data from bit 14 to bit 4)
+            // +4 so its directly aligned properly (data from bit 14 to bit 4)
+            xmm2 = _mm_slli_epi16(_mm_srli_epi16(xmm2, shiftRight), shift + 4);
 
             xmm3 = _mm_unpacklo_epi16(xmm1, xmm2); // 0VVVVV00000UUUUU
             xmm4 = _mm_unpackhi_epi16(xmm1, xmm2); // 0VVVVV00000UUUUU

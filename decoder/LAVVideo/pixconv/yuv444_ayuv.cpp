@@ -92,6 +92,10 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv444_ayuv)
 
 DECLARE_CONV_FUNC_IMPL(convert_yuv444_ayuv_dither_le)
 {
+    // The samples are in the high bits already
+    if (inputFormat == LAVPixFmt_YUV444bXMSB)
+        bpp = 16;
+
     const uint16_t *y = (const uint16_t *)src[0];
     const uint16_t *u = (const uint16_t *)src[1];
     const uint16_t *v = (const uint16_t *)src[2];

@@ -107,6 +107,9 @@ static LAV_INOUT_PIXFMT_MAP lav_pixfmt_map[] = {
   { LAVPixFmt_YUV444bX, 10, { PIXOUT_444_10, PIXOUT_444_16, PIXOUT_444_8, PIXOUT_RGB_16, PIXOUT_RGB_8, PIXOUT_422_16, PIXOUT_422_10, PIXOUT_422_8, PIXOUT_420_16, PIXOUT_420_10, PIXOUT_420_8 } },
   { LAVPixFmt_YUV444bX, 16, { PIXOUT_444_16, PIXOUT_444_10, PIXOUT_444_8, PIXOUT_RGB_16, PIXOUT_RGB_8, PIXOUT_422_16, PIXOUT_422_10, PIXOUT_422_8, PIXOUT_420_16, PIXOUT_420_10, PIXOUT_420_8 } },
 
+  { LAVPixFmt_YUV444bXMSB, 10, { PIXOUT_444_10, PIXOUT_444_16, PIXOUT_444_8, PIXOUT_RGB_16, PIXOUT_RGB_8, PIXOUT_422_16, PIXOUT_422_10, PIXOUT_422_8, PIXOUT_420_16, PIXOUT_420_10, PIXOUT_420_8 } },
+  { LAVPixFmt_YUV444bXMSB, 16, { PIXOUT_444_16, PIXOUT_444_10, PIXOUT_444_8, PIXOUT_RGB_16, PIXOUT_RGB_8, PIXOUT_422_16, PIXOUT_422_10, PIXOUT_422_8, PIXOUT_420_16, PIXOUT_420_10, PIXOUT_420_8 } },
+
   { LAVPixFmt_AYUV,      8, { LAVOutPixFmt_AYUV, LAVOutPixFmt_YV24, PIXOUT_444_10, PIXOUT_444_16, PIXOUT_RGB_16, PIXOUT_RGB_8, PIXOUT_422_16, PIXOUT_422_10, PIXOUT_422_8, PIXOUT_420_16, PIXOUT_420_10, PIXOUT_420_8 } },
   { LAVPixFmt_Y410,     10, { PIXOUT_444_10, PIXOUT_444_16, PIXOUT_444_8, PIXOUT_RGB_16, PIXOUT_RGB_8, PIXOUT_422_16, PIXOUT_422_10, PIXOUT_422_8, PIXOUT_420_16, PIXOUT_420_10, PIXOUT_420_8 } },
   { LAVPixFmt_Y416,     16, { PIXOUT_444_16, PIXOUT_444_10, PIXOUT_444_8, PIXOUT_RGB_16, PIXOUT_RGB_8, PIXOUT_422_16, PIXOUT_422_10, PIXOUT_422_8, PIXOUT_420_16, PIXOUT_420_10, PIXOUT_420_8 } },
@@ -383,7 +386,8 @@ void CLAVPixFmtConverter::SelectConvertFunction()
     }
     else if (cpu & AV_CPU_FLAG_SSE2)
     {
-        if (m_OutputPixFmt == LAVOutPixFmt_AYUV && m_InputPixFmt == LAVPixFmt_YUV444bX)
+        if (m_OutputPixFmt == LAVOutPixFmt_AYUV &&
+            (m_InputPixFmt == LAVPixFmt_YUV444bX || m_InputPixFmt == LAVPixFmt_YUV444bXMSB))
         {
             convert = &CLAVPixFmtConverter::convert_yuv444_ayuv_dither_le;
         }
@@ -391,14 +395,16 @@ void CLAVPixFmtConverter::SelectConvertFunction()
         {
             convert = &CLAVPixFmtConverter::convert_yuv444_ayuv;
         }
-        else if (m_OutputPixFmt == LAVOutPixFmt_Y410 && m_InputPixFmt == LAVPixFmt_YUV444bX && m_InBpp <= 10)
+        else if (m_OutputPixFmt == LAVOutPixFmt_Y410 &&
+                 (m_InputPixFmt == LAVPixFmt_YUV444bX || m_InputPixFmt == LAVPixFmt_YUV444bXMSB) && m_InBpp <= 10)
         {
             convert = &CLAVPixFmtConverter::convert_yuv444_y410;
         }
         else if (((m_OutputPixFmt == LAVOutPixFmt_YV12 || m_OutputPixFmt == LAVOutPixFmt_NV12) &&
                   m_InputPixFmt == LAVPixFmt_YUV420bX) ||
                  (m_OutputPixFmt == LAVOutPixFmt_YV16 && m_InputPixFmt == LAVPixFmt_YUV422bX) ||
-                 (m_OutputPixFmt == LAVOutPixFmt_YV24 && m_InputPixFmt == LAVPixFmt_YUV444bX))
+                 (m_OutputPixFmt == LAVOutPixFmt_YV24 &&
+                  (m_InputPixFmt == LAVPixFmt_YUV444bX || m_InputPixFmt == LAVPixFmt_YUV444bXMSB)))
         {
             if (m_OutputPixFmt == LAVOutPixFmt_NV12)
             {
@@ -436,8 +442,8 @@ void CLAVPixFmtConverter::SelectConvertFunction()
                  (m_InputPixFmt == LAVPixFmt_YUV420 || m_InputPixFmt == LAVPixFmt_YUV420bX ||
                   m_InputPixFmt == LAVPixFmt_YUV422 || m_InputPixFmt == LAVPixFmt_YUV422bX ||
                   m_InputPixFmt == LAVPixFmt_YUV444 || m_InputPixFmt == LAVPixFmt_YUV444bX ||
-                  m_InputPixFmt == LAVPixFmt_NV12 || m_InputPixFmt == LAVPixFmt_P016 ||
-                  m_InputPixFmt == LAVPixFmt_P216))
+                  m_InputPixFmt == LAVPixFmt_YUV444bXMSB || m_InputPixFmt == LAVPixFmt_NV12 ||
+                  m_InputPixFmt == LAVPixFmt_P016 || m_InputPixFmt == LAVPixFmt_P216))
         {
             convert = &CLAVPixFmtConverter::convert_yuv_rgb;
             if (m_OutputPixFmt == LAVOutPixFmt_RGB32)
