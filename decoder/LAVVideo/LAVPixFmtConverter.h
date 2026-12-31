@@ -176,7 +176,6 @@ class CLAVPixFmtConverter
     DECLARE_CONV_FUNC(plane_copy_sse2);
     DECLARE_CONV_FUNC(convert_yuv444_ayuv);
     DECLARE_CONV_FUNC(convert_yuv444_ayuv_dither_le);
-    DECLARE_CONV_FUNC(convert_yuv444_y410);
     DECLARE_CONV_FUNC(convert_yuv444_y416);
     DECLARE_CONV_FUNC(convert_yuv420_px1x_le);
     DECLARE_CONV_FUNC(convert_yuv420_nv12);
@@ -184,6 +183,7 @@ class CLAVPixFmtConverter
     DECLARE_CONV_FUNC(convert_nv12_yv12);
     DECLARE_CONV_FUNC(convert_p010_nv12_sse2);
     DECLARE_CONV_FUNC(convert_y210_p210_sse4);
+    template <int dither> DECLARE_CONV_FUNC(convert_yuv444_y410);
     template <int uyvy> DECLARE_CONV_FUNC(convert_yuv420_yuy2);
     template <int uyvy> DECLARE_CONV_FUNC(convert_yuv422_yuy2_uyvy);
     template <int uyvy, int nv12> DECLARE_CONV_FUNC(convert_yuv422_yuy2_uyvy_dither_le);
