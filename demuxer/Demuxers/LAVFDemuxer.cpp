@@ -991,6 +991,7 @@ done:
 
 void CLAVFDemuxer::CleanupAVFormat()
 {
+    FlushARIB();
     m_bFileInput = false;
     FlushMVCExtensionQueue();
     if (m_avFormat)
@@ -1027,6 +1028,9 @@ HRESULT CLAVFDemuxer::SetActiveStream(StreamType type, int pid)
 
     if (type == audio)
         UpdateForcedSubtitleStream(pid);
+
+    if (type == subpic && pid != m_dActiveStreams[subpic])
+        FlushARIB();
 
     hr = __super::SetActiveStream(type, pid);
 
@@ -1499,6 +1503,13 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
 {
     CheckPointer(ppPacket, E_POINTER);
 
+    if (!m_aribPreroll.empty())
+    {
+        *ppPacket = m_aribPreroll.front().release();
+        m_aribPreroll.pop_front();
+        return S_OK;
+    }
+
     // If true, S_FALSE is returned, indicating a soft-failure
     bool bReturnEmpty = false;
 
@@ -1601,6 +1612,18 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
         {
             av_packet_unref(&pkt);
             return S_FALSE;
+        }
+
+        // Drop only the subtitle packets already covered by the recovery pass.
+        // File offsets stay ordered even when the TS clock wraps or jumps back.
+        if (m_aribPrerollEndPos >= 0 && pkt.stream_index == m_dActiveStreams[subpic])
+        {
+            if (pkt.pos >= 0 && pkt.pos <= m_aribPrerollEndPos)
+            {
+                av_packet_unref(&pkt);
+                return S_FALSE;
+            }
+            m_aribPrerollEndPos = -1;
         }
 
         if (m_DOVI.bBSFSplit && m_DOVI.bsf && pkt.stream_index == m_DOVI.nBLStreamId)
@@ -2144,6 +2167,16 @@ retry:
 
     FlushOnSeek();
 
+    const unsigned sub = m_dActiveStreams[subpic];
+    if (ret >= 0 && rTime > 0 && sub < m_avFormat->nb_streams &&
+        m_avFormat->streams[sub]->codecpar->codec_id == AV_CODEC_ID_ARIB_CAPTION)
+    {
+        // An unsupported subtitle pin may have a default selection but no downstream renderer.
+        std::unique_ptr<CMediaType> connected(m_pSettings->GetOutputMediatype(sub));
+        if (connected)
+            ProbeARIB(m_avFormat->streams[sub], rTime);
+    }
+
     return S_OK;
 }
 
@@ -2167,6 +2200,7 @@ STDMETHODIMP CLAVFDemuxer::Reset()
 
 void CLAVFDemuxer::FlushOnSeek()
 {
+    FlushARIB();
     for (unsigned i = 0; i < m_avFormat->nb_streams; i++)
     {
         init_parser(m_avFormat, m_avFormat->streams[i]);

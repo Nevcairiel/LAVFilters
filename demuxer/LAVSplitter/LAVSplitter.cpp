@@ -894,6 +894,14 @@ HRESULT CLAVSplitter::DeliverPacket(Packet *pPacket)
 
     if (pPacket->rtStart != Packet::INVALID_TIME)
     {
+        // ARIB packets can precede the corresponding video in TS file order.
+        // An out-of-range caption must not end the A/V segment early.
+        if (m_bStopValid && m_rtStop && pPacket->rtStart >= m_rtStop && pPin->IsSubtitlePin() &&
+            pPin->GetActiveMediaType().subtype == MEDIASUBTYPE_ARIB_CAPTION)
+        {
+            delete pPacket;
+            return S_FALSE;
+        }
         m_rtCurrent = pPacket->rtStop;
 
         if (m_bStopValid && m_rtStop && pPacket->rtStart > m_rtStop)
@@ -935,8 +943,12 @@ HRESULT CLAVSplitter::DeliverPacket(Packet *pPacket)
                             m_rtOffset, pPacket->StreamId, pPin->m_rtPrev, rt));
                 }
             }
-            pPacket->rtStart += m_rtOffset;
-            pPacket->rtStop += m_rtOffset;
+            // Subtitle preroll can arrive before the first A/V packet establishes the TS offset.
+            if (m_rtOffset != AV_NOPTS_VALUE)
+            {
+                pPacket->rtStart += m_rtOffset;
+                pPacket->rtStop += m_rtOffset;
+            }
 
             pPin->m_rtPrev = pPacket->rtStart;
         }
