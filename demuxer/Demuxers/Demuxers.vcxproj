@@ -61,6 +61,7 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="ARIBCaption.h" />
     <ClInclude Include="BaseDemuxer.h" />
     <ClInclude Include="BDDemuxer.h" />
     <ClInclude Include="ExtradataParser.h" />
@@ -74,6 +75,7 @@
     <ClInclude Include="StreamInfo.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="ARIBCaption.cpp" />
     <ClCompile Include="BaseDemuxer.cpp" />
     <ClCompile Include="BDDemuxer.cpp" />
     <ClCompile Include="ExtradataParser.cpp" />

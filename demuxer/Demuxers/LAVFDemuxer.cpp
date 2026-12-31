@@ -488,6 +488,7 @@ trynoformat:
             m_avFormat->iformat->name, time(nullptr) - m_timeOpening));
     m_timeOpening = 0;
 
+    m_bFileInput = !byteContext || bFileSource;
     CHECK_HR(hr = InitAVFormat(pszFileName, bForce));
 
     SAFE_CO_FREE(fileName);
@@ -990,6 +991,7 @@ done:
 
 void CLAVFDemuxer::CleanupAVFormat()
 {
+    m_bFileInput = false;
     FlushMVCExtensionQueue();
     if (m_avFormat)
     {
@@ -2671,6 +2673,14 @@ STDMETHODIMP CLAVFDemuxer::AddStream(int streamId, bool bIsVideoEnhancementLayer
 
     stream s;
     s.pid = streamId;
+
+    // ISDB may only announce the language in the caption management group.
+    if (pStream->codecpar->codec_id == AV_CODEC_ID_ARIB_CAPTION)
+    {
+        const AVDictionaryEntry *language = av_dict_get(pStream->metadata, "language", nullptr, 0);
+        if (!language || !language->value[0] || !strcmp(language->value, "und"))
+            ProbeARIB(pStream);
+    }
 
     // Extract language
     const char *lang = nullptr;
