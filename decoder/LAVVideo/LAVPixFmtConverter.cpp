@@ -400,6 +400,11 @@ void CLAVPixFmtConverter::SelectConvertFunction()
         {
             convert = &CLAVPixFmtConverter::convert_yuv444_y410;
         }
+        else if (m_OutputPixFmt == LAVOutPixFmt_Y416 &&
+                 (m_InputPixFmt == LAVPixFmt_YUV444bX || m_InputPixFmt == LAVPixFmt_YUV444bXMSB))
+        {
+            convert = &CLAVPixFmtConverter::convert_yuv444_y416;
+        }
         else if (((m_OutputPixFmt == LAVOutPixFmt_YV12 || m_OutputPixFmt == LAVOutPixFmt_NV12) &&
                   m_InputPixFmt == LAVPixFmt_YUV420bX) ||
                  (m_OutputPixFmt == LAVOutPixFmt_YV16 && m_InputPixFmt == LAVPixFmt_YUV422bX) ||
