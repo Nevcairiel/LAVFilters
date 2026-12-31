@@ -41,7 +41,7 @@ __forceinline static int yuv2rgb_convert_pixels(const uint8_t *&srcY, const uint
     xmm7 = _mm_setzero_si128();
 
     // Shift > 0 is for 9/10 bit formats
-    if (inputFormat == LAVPixFmt_P016)
+    if (inputFormat == LAVPixFmt_P016 || inputFormat == LAVPixFmt_P216)
     {
         // Load 2 32-bit macro pixels from each line, which contain 4 UV at 16-bit each samples
         PIXCONV_LOAD_PIXEL8(xmm0, srcU);
@@ -90,9 +90,9 @@ __forceinline static int yuv2rgb_convert_pixels(const uint8_t *&srcY, const uint
 
     // Chroma upsampling required
     if (inputFormat == LAVPixFmt_YUV420 || inputFormat == LAVPixFmt_NV12 || inputFormat == LAVPixFmt_YUV422 ||
-        inputFormat == LAVPixFmt_P016)
+        inputFormat == LAVPixFmt_P016 || inputFormat == LAVPixFmt_P216)
     {
-        if (inputFormat == LAVPixFmt_P016)
+        if (inputFormat == LAVPixFmt_P016 || inputFormat == LAVPixFmt_P216)
         {
             srcU += 8;
             srcV += 8;
@@ -212,7 +212,7 @@ __forceinline static int yuv2rgb_convert_pixels(const uint8_t *&srcY, const uint
                 xmm3 = _mm_srli_epi16(xmm3, shift - 1);
             }
         }
-        else if (inputFormat == LAVPixFmt_YUV422)
+        else if (inputFormat == LAVPixFmt_YUV422 || inputFormat == LAVPixFmt_P216)
         {
             if (shift >= 7)
             {
@@ -611,8 +611,8 @@ DECLARE_CONV_FUNC_IMPL(convert_yuv_rgb)
     if (inputFormat == LAVPixFmt_YUV420bX || inputFormat == LAVPixFmt_YUV422bX || inputFormat == LAVPixFmt_YUV444bX)
         inputFormat = (LAVPixelFormat)(inputFormat - 1);
 
-    // P010 has the data in the high bits, so set shift appropriately
-    if (inputFormat == LAVPixFmt_P016)
+    // P010 and P210 have the data in the high bits, so set shift appropriately
+    if (inputFormat == LAVPixFmt_P016 || inputFormat == LAVPixFmt_P216)
         shift = 8;
 
     YUVRGBConversionFunc convFn = m_RGBConvFuncs[outFmt][ditherMode][bYCgCo][inputFormat][shift];
@@ -675,6 +675,7 @@ void CLAVPixFmtConverter::InitRGBConvDispatcher()
 
     CONV_FUNC(LAVPixFmt_NV12, 0);
     CONV_FUNC(LAVPixFmt_P016, 8);
+    CONV_FUNC(LAVPixFmt_P216, 8);
 
     CONV_FUNCX(LAVPixFmt_YUV420);
     CONV_FUNCX(LAVPixFmt_YUV422);

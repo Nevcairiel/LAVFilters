@@ -47,6 +47,7 @@ typedef enum LAVPixelFormat {
     LAVPixFmt_NV12,        ///< YUV 4:2:0, U/V interleaved
     LAVPixFmt_YUY2,        ///< YUV 4:2:2, packed, YUYV order
     LAVPixFmt_P016,        ///< YUV 4:2:0, 10 to 16-bit, U/V interleaved, MSB aligned
+    LAVPixFmt_P216,        ///< YUV 4:2:2, 10 to 16-bit, U/V interleaved, MSB aligned
 
     /* RGB */
     LAVPixFmt_RGB24,       ///< RGB24, in BGR order

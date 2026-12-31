@@ -47,7 +47,8 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
         (m_Decoder.IsInterlaced(FALSE) && m_settings.DeintMode != DeintMode_Disable &&
          m_settings.SWDeintMode != SWDeintMode_None &&
          (pFrame->format == LAVPixFmt_YUV420 || pFrame->format == LAVPixFmt_YUV422 ||
-          pFrame->format == LAVPixFmt_NV12 || pFrame->format == LAVPixFmt_YUV422bX)))
+          pFrame->format == LAVPixFmt_NV12 || pFrame->format == LAVPixFmt_YUV422bX ||
+          pFrame->format == LAVPixFmt_P216)))
     {
         AVPixelFormat ff_pixfmt = bFlush ? AV_PIX_FMT_NONE : getFFPixelFormatFromLAV(pFrame->format, pFrame->bpp);
 
@@ -103,8 +104,14 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
                 goto deliver;
             }
 
-            _snprintf_s(args, sizeof(args), "pixel_formats=%s",
-                        (ff_pixfmt == AV_PIX_FMT_NV12) ? "nv12,yuv420p" : av_get_pix_fmt_name(ff_pixfmt));
+            // The deinterlacers only support planar formats, avoid converting back afterwards
+            const char *out_formats = av_get_pix_fmt_name(ff_pixfmt);
+            if (pFrame->format == LAVPixFmt_NV12)
+                out_formats = "nv12,yuv420p";
+            else if (pFrame->format == LAVPixFmt_P216)
+                out_formats = av_get_pix_fmt_name(getFFPixelFormatFromLAV(LAVPixFmt_YUV422bX, pFrame->bpp));
+
+            _snprintf_s(args, sizeof(args), "pixel_formats=%s", out_formats);
             ret = avfilter_graph_create_filter(&m_pFilterBufferSink, buffersink, "out", args, nullptr, m_pFilterGraph);
             if (ret < 0)
             {
@@ -196,7 +203,7 @@ HRESULT CLAVVideo::Filter(LAVFrame *pFrame)
             {
                 AVBufferRef *pFrameBuf = av_buffer_create(nullptr, 0, lav_free_lavframe, pFrame, 0);
                 const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get((AVPixelFormat)in_frame->format);
-                int planes = (in_frame->format == AV_PIX_FMT_NV12) ? 2 : desc->nb_components;
+                int planes = av_pix_fmt_count_planes((AVPixelFormat)in_frame->format);
 
                 for (int i = 0; i < planes; i++)
                 {

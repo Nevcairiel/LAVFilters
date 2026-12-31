@@ -30,6 +30,7 @@ static LAVPixFmtDesc lav_pixfmt_desc[] = {
     {1, 2, {1, 1}, {1, 2}},       ///< LAVPixFmt_NV12
     {2, 1, {1}, {1}},             ///< LAVPixFmt_YUY2
     {2, 2, {1, 1}, {1, 2}},       ///< LAVPixFmt_P016
+    {2, 2, {1, 1}, {1, 1}},       ///< LAVPixFmt_P216
     {3, 1, {1}, {1}},             ///< LAVPixFmt_RGB24
     {4, 1, {1}, {1}},             ///< LAVPixFmt_RGB32
     {4, 1, {1}, {1}},             ///< LAVPixFmt_ARGB32
@@ -95,6 +96,7 @@ AVPixelFormat getFFPixelFormatFromLAV(LAVPixelFormat pixFmt, int bpp)
                                                     : ((bpp == 14) ? AV_PIX_FMT_YUV444P14LE : AV_PIX_FMT_YUV444P16LE)));
             break;
         case LAVPixFmt_P016: fmt = (bpp <= 10) ? AV_PIX_FMT_P010LE : AV_PIX_FMT_P016LE; break;
+        case LAVPixFmt_P216: fmt = (bpp <= 10) ? AV_PIX_FMT_P210LE : AV_PIX_FMT_P216LE; break;
         case LAVPixFmt_Y216: fmt = (bpp <= 10) ? AV_PIX_FMT_Y210 : AV_PIX_FMT_Y216; break;
         default: ASSERT(0);
         }
@@ -179,6 +181,15 @@ static AVPixelFormatMapping ff_pix_map[] = {
 
     {AV_PIX_FMT_P016LE, LAVPixFmt_P016, FALSE, 16},
     {AV_PIX_FMT_P016BE, LAVPixFmt_P016, TRUE, 16},
+
+    {AV_PIX_FMT_P210LE, LAVPixFmt_P216, FALSE, 10},
+    {AV_PIX_FMT_P210BE, LAVPixFmt_P216, TRUE, 10},
+
+    {AV_PIX_FMT_P212LE, LAVPixFmt_P216, FALSE, 12},
+    {AV_PIX_FMT_P212BE, LAVPixFmt_P216, TRUE, 12},
+
+    {AV_PIX_FMT_P216LE, LAVPixFmt_P216, FALSE, 16},
+    {AV_PIX_FMT_P216BE, LAVPixFmt_P216, TRUE, 16},
 
     {AV_PIX_FMT_YUVA422P12BE, LAVPixFmt_YUV422bX, TRUE, 12},
     {AV_PIX_FMT_YUVA422P12LE, LAVPixFmt_YUV422bX, FALSE, 12},
@@ -271,7 +282,7 @@ AVPixelFormatMapping getFFToLAVPixFmtMapping(AVPixelFormat pixfmt)
 
     if (result.lavpixfmt != LAVPixFmt_YUV420bX && result.lavpixfmt != LAVPixFmt_YUV422bX &&
         result.lavpixfmt != LAVPixFmt_YUV444bX && result.lavpixfmt != LAVPixFmt_P016 &&
-        result.lavpixfmt != LAVPixFmt_Y216)
+        result.lavpixfmt != LAVPixFmt_P216 && result.lavpixfmt != LAVPixFmt_Y216)
         result.bpp = 8;
 
     return result;

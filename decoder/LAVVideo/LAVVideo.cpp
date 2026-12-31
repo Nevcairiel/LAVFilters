@@ -830,7 +830,8 @@ HRESULT CLAVVideo::CreateDecoder(const CMediaType *pmt)
     if (m_PixFmtConverter.SetInputFmt(sw_pixfmt, bpp) && m_pOutput->IsConnected())
         m_bForceFormatNegotiation = TRUE;
 
-    if (pix == LAVPixFmt_YUV420 || pix == LAVPixFmt_YUV422 || pix == LAVPixFmt_NV12 || pix == LAVPixFmt_YUV422bX)
+    if (pix == LAVPixFmt_YUV420 || pix == LAVPixFmt_YUV422 || pix == LAVPixFmt_NV12 || pix == LAVPixFmt_YUV422bX ||
+        pix == LAVPixFmt_P216)
         m_filterPixFmt = pix;
 
     if (m_settings.bCCOutputPinEnabled && !bDVDPlayback &&

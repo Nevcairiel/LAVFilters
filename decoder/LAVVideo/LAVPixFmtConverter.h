@@ -185,7 +185,7 @@ class CLAVPixFmtConverter
     DECLARE_CONV_FUNC(convert_y210_p210_sse4);
     template <int uyvy> DECLARE_CONV_FUNC(convert_yuv420_yuy2);
     template <int uyvy> DECLARE_CONV_FUNC(convert_yuv422_yuy2_uyvy);
-    template <int uyvy> DECLARE_CONV_FUNC(convert_yuv422_yuy2_uyvy_dither_le);
+    template <int uyvy, int nv12> DECLARE_CONV_FUNC(convert_yuv422_yuy2_uyvy_dither_le);
     template <int nv12> DECLARE_CONV_FUNC(convert_yuv_yv_nv12_dither_le);
 
     DECLARE_CONV_FUNC(convert_rgb48_rgb32_ssse3);

@@ -383,8 +383,12 @@ template <int uyvy> DECLARE_CONV_FUNC_IMPL(convert_yuv422_yuy2_uyvy)
 template HRESULT CLAVPixFmtConverter::convert_yuv422_yuy2_uyvy<0> CONV_FUNC_PARAMS;
 template HRESULT CLAVPixFmtConverter::convert_yuv422_yuy2_uyvy<1> CONV_FUNC_PARAMS;
 
-template <int uyvy> DECLARE_CONV_FUNC_IMPL(convert_yuv422_yuy2_uyvy_dither_le)
+// nv12 is set for input with interleaved U/V, and the pixels in the high bits
+template <int uyvy, int nv12> DECLARE_CONV_FUNC_IMPL(convert_yuv422_yuy2_uyvy_dither_le)
 {
+    if (nv12)
+        bpp = 16;
+
     const ptrdiff_t inLumaStride = srcStride[0];
     const ptrdiff_t inChromaStride = srcStride[1];
     const ptrdiff_t outStride = dstStride[0];
@@ -421,21 +425,39 @@ template <int uyvy> DECLARE_CONV_FUNC_IMPL(convert_yuv422_yuy2_uyvy_dither_le)
             xmm4 = xmm5 = xmm6 = xmm7;
         }
 
+        // Interleave the U/V coefficients like the pixels
+        if (nv12)
+        {
+            xmm0 = xmm6;
+            xmm6 = _mm_unpacklo_epi16(xmm0, xmm7);
+            xmm7 = _mm_unpackhi_epi16(xmm0, xmm7);
+        }
+
         for (i = 0; i < chromaWidth; i += 8)
         {
             // Load pixels
             PIXCONV_LOAD_PIXEL16_DITHER(xmm0, xmm4, (y + (i * 2) + 0), bpp); /* YYYY */
             PIXCONV_LOAD_PIXEL16_DITHER(xmm1, xmm5, (y + (i * 2) + 8), bpp); /* YYYY */
-            PIXCONV_LOAD_PIXEL16_DITHER(xmm2, xmm6, (u + i), bpp);           /* UUUU */
-            PIXCONV_LOAD_PIXEL16_DITHER(xmm3, xmm7, (v + i), bpp);           /* VVVV */
 
             // Pack Ys
             xmm0 = _mm_packus_epi16(xmm0, xmm1);
 
-            // Interleave Us and Vs
-            xmm2 = _mm_packus_epi16(xmm2, xmm2);
-            xmm3 = _mm_packus_epi16(xmm3, xmm3);
-            xmm2 = _mm_unpacklo_epi8(xmm2, xmm3);
+            if (nv12)
+            {
+                PIXCONV_LOAD_PIXEL16_DITHER(xmm2, xmm6, (u + (i * 2) + 0), bpp); /* UVUV */
+                PIXCONV_LOAD_PIXEL16_DITHER(xmm3, xmm7, (u + (i * 2) + 8), bpp); /* UVUV */
+                xmm2 = _mm_packus_epi16(xmm2, xmm3);
+            }
+            else
+            {
+                PIXCONV_LOAD_PIXEL16_DITHER(xmm2, xmm6, (u + i), bpp); /* UUUU */
+                PIXCONV_LOAD_PIXEL16_DITHER(xmm3, xmm7, (v + i), bpp); /* VVVV */
+
+                // Interleave Us and Vs
+                xmm2 = _mm_packus_epi16(xmm2, xmm2);
+                xmm3 = _mm_packus_epi16(xmm3, xmm3);
+                xmm2 = _mm_unpacklo_epi8(xmm2, xmm3);
+            }
 
             // Interlave those with the Ys
             if (uyvy)
@@ -460,8 +482,10 @@ template <int uyvy> DECLARE_CONV_FUNC_IMPL(convert_yuv422_yuy2_uyvy_dither_le)
 }
 
 // Force creation of these two variants
-template HRESULT CLAVPixFmtConverter::convert_yuv422_yuy2_uyvy_dither_le<0> CONV_FUNC_PARAMS;
-template HRESULT CLAVPixFmtConverter::convert_yuv422_yuy2_uyvy_dither_le<1> CONV_FUNC_PARAMS;
+template HRESULT CLAVPixFmtConverter::convert_yuv422_yuy2_uyvy_dither_le<0, 0> CONV_FUNC_PARAMS;
+template HRESULT CLAVPixFmtConverter::convert_yuv422_yuy2_uyvy_dither_le<1, 0> CONV_FUNC_PARAMS;
+template HRESULT CLAVPixFmtConverter::convert_yuv422_yuy2_uyvy_dither_le<0, 1> CONV_FUNC_PARAMS;
+template HRESULT CLAVPixFmtConverter::convert_yuv422_yuy2_uyvy_dither_le<1, 1> CONV_FUNC_PARAMS;
 
 DECLARE_CONV_FUNC_IMPL(convert_nv12_yv12)
 {
