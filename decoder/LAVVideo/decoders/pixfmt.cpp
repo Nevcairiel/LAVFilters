@@ -229,6 +229,7 @@ static AVPixelFormatMapping ff_pix_map[] = {
 
     {AV_PIX_FMT_DXVA2_VLD, LAVPixFmt_DXVA2, FALSE},
     {AV_PIX_FMT_D3D11, LAVPixFmt_D3D11, FALSE},
+    {AV_PIX_FMT_CUDA, LAVPixFmt_CUDA, FALSE},
 };
 
 AVPixelFormatMapping getFFToLAVPixFmtMapping(AVPixelFormat pixfmt)
@@ -389,7 +390,7 @@ HRESULT FreeLAVFrameBuffers(LAVFrame *pFrame)
 
 HRESULT CopyLAVFrame(LAVFrame *pSrc, LAVFrame **ppDst)
 {
-    ASSERT(pSrc->format != LAVPixFmt_DXVA2 && pSrc->format != LAVPixFmt_D3D11);
+    ASSERT(pSrc->format != LAVPixFmt_DXVA2 && pSrc->format != LAVPixFmt_D3D11 && pSrc->format != LAVPixFmt_CUDA);
     *ppDst = (LAVFrame *)CoTaskMemAlloc(sizeof(LAVFrame));
     if (!*ppDst)
         return E_OUTOFMEMORY;

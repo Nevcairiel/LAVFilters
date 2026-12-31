@@ -458,7 +458,7 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
     {
         // Use strict decoding with LAV Splitter and non-live sources
         if (codec == AV_CODEC_ID_H264 && !(dwDecFlags & LAV_VIDEO_DEC_FLAG_LIVE) && m_bFFReordering &&
-            !m_pAVCtx->hwaccel_context)
+            !m_pAVCtx->hwaccel_context && !IsHardwareAccelerator())
         {
             m_pAVCtx->strict_std_compliance = FF_COMPLIANCE_STRICT;
         }
@@ -586,14 +586,16 @@ STDMETHODIMP CDecAvcodec::InitDecoder(AVCodecID codec, const CMediaType *pmt, co
 
     if (bLAVInfoValid && lavPinInfo.pix_fmt != AV_PIX_FMT_NONE && codec != AV_CODEC_ID_FRAPS)
     {
-        if (m_pAVCtx->pix_fmt != AV_PIX_FMT_DXVA2_VLD && m_pAVCtx->pix_fmt != AV_PIX_FMT_D3D11)
+        if (m_pAVCtx->pix_fmt != AV_PIX_FMT_DXVA2_VLD && m_pAVCtx->pix_fmt != AV_PIX_FMT_D3D11 &&
+            m_pAVCtx->pix_fmt != AV_PIX_FMT_CUDA)
             m_pAVCtx->pix_fmt = lavPinInfo.pix_fmt;
         if (m_pAVCtx->sw_pix_fmt == AV_PIX_FMT_NONE)
             m_pAVCtx->sw_pix_fmt = lavPinInfo.pix_fmt;
     }
 
     // Ensure software pixfmt is set, so hardware accels can use it immediately
-    if (m_pAVCtx->sw_pix_fmt == AV_PIX_FMT_NONE && m_pAVCtx->pix_fmt != AV_PIX_FMT_DXVA2_VLD && m_pAVCtx->pix_fmt != AV_PIX_FMT_D3D11)
+    if (m_pAVCtx->sw_pix_fmt == AV_PIX_FMT_NONE && m_pAVCtx->pix_fmt != AV_PIX_FMT_DXVA2_VLD &&
+        m_pAVCtx->pix_fmt != AV_PIX_FMT_D3D11 && m_pAVCtx->pix_fmt != AV_PIX_FMT_CUDA)
         m_pAVCtx->sw_pix_fmt = m_pAVCtx->pix_fmt;
 
 
@@ -641,7 +643,7 @@ STDMETHODIMP CDecAvcodec::DestroyDecoder()
     return S_OK;
 }
 
-static void lav_avframe_free(LAVFrame *frame)
+void CDecAvcodec::lav_avframe_free(LAVFrame *frame)
 {
     ASSERT(frame->priv_data);
     av_frame_free((AVFrame **)&frame->priv_data);
@@ -1029,7 +1031,7 @@ send_packet:
         }
 
         // no frame was decoded, bail out here
-        if (ret < 0 || !m_pFrame->data[0])
+        if (ret < 0)
         {
             av_frame_unref(m_pFrame);
             break;
@@ -1262,12 +1264,15 @@ send_packet:
         if (bEndOfSequence)
             pOutFrame->flags |= LAV_FRAME_FLAG_END_OF_SEQUENCE;
 
-        if (pOutFrame->format == LAVPixFmt_DXVA2)
+        // The frame may be gone once it was handed over
+        const LAVPixelFormat outFormat = pOutFrame->format;
+
+        if (outFormat == LAVPixFmt_DXVA2)
         {
             pOutFrame->data[0] = m_pFrame->data[4];
             HandleDXVA2Frame(pOutFrame);
         }
-        else if (pOutFrame->format == LAVPixFmt_D3D11)
+        else if (outFormat == LAVPixFmt_D3D11 || outFormat == LAVPixFmt_CUDA)
         {
             HandleDXVA2Frame(pOutFrame);
         }
@@ -1279,7 +1284,7 @@ send_packet:
         if (bEndOfSequence)
         {
             bEndOfSequence = FALSE;
-            if (pOutFrame->format == LAVPixFmt_DXVA2 || pOutFrame->format == LAVPixFmt_D3D11)
+            if (outFormat == LAVPixFmt_DXVA2 || outFormat == LAVPixFmt_D3D11 || outFormat == LAVPixFmt_CUDA)
             {
                 HandleDXVA2Frame(m_pCallback->GetFlushFrame());
             }

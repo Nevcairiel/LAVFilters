@@ -65,6 +65,7 @@ typedef enum LAVPixelFormat {
     LAVPixFmt_HWFormats,
     LAVPixFmt_DXVA2 = LAVPixFmt_HWFormats, ///< DXVA2 Surface
     LAVPixFmt_D3D11,       ///< D3D11 Surface
+    LAVPixFmt_CUDA,        ///< CUDA frame, only used inside of the NVDEC decoder
 
     LAVPixFmt_NB,          ///< number of formats
 } LAVPixelFormat;
@@ -489,6 +490,7 @@ interface ILAVDecoder
 ILAVDecoder *CreateDecoderAVCodec();
 ILAVDecoder *CreateDecoderWMV9MFT();
 ILAVDecoder *CreateDecoderCUVID();
+ILAVDecoder *CreateDecoderNVDEC();
 ILAVDecoder *CreateDecoderQuickSync();
 ILAVDecoder *CreateDecoderDXVA2();
 ILAVDecoder *CreateDecoderDXVA2Native();

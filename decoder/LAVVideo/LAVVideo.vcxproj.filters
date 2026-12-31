@@ -99,6 +99,9 @@
     <ClCompile Include="decoders\avcodec.cpp">
       <Filter>Source Files\decoders</Filter>
     </ClCompile>
+    <ClCompile Include="decoders\nvdec.cpp">
+      <Filter>Source Files\decoders</Filter>
+    </ClCompile>
     <ClCompile Include="decoders\pixfmt.cpp">
       <Filter>Source Files\decoders</Filter>
     </ClCompile>
@@ -277,6 +280,9 @@
     </ClInclude>
     <ClInclude Include="decoders\dxva2\dxva_common.h">
       <Filter>Header Files\decoders\dxva2</Filter>
+    </ClInclude>
+    <ClInclude Include="decoders\nvdec.h">
+      <Filter>Header Files\decoders</Filter>
     </ClInclude>
     <ClInclude Include="decoders\d3d11va.h">
       <Filter>Header Files\decoders</Filter>

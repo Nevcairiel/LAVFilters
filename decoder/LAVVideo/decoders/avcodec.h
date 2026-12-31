@@ -65,6 +65,9 @@ class CDecAvcodec : public CDecBase
     STDMETHODIMP ParsePacket(const BYTE *buffer, int buflen, REFERENCE_TIME rtStart, REFERENCE_TIME rtStop,
                              IMediaSample *pSample);
 
+    // LAVFrame destruct function for frames that own an AVFrame in priv_data
+    static void lav_avframe_free(LAVFrame *frame);
+
   private:
     STDMETHODIMP ConvertPixFmt(AVFrame *pFrame, LAVFrame *pOutFrame);
 
@@ -73,6 +76,9 @@ class CDecAvcodec : public CDecBase
     AVFrame *m_pFrame = nullptr;
     AVCodecID m_nCodecId = AV_CODEC_ID_NONE;
     BOOL m_bInInit = FALSE;
+
+    int m_iInterlaced = -1;
+    int m_nSoftTelecine = 0;
 
   private:
     const AVCodec *m_pAVCodec = nullptr;
@@ -101,6 +107,4 @@ class CDecAvcodec : public CDecBase
     REFERENCE_TIME m_rtStartCache = AV_NOPTS_VALUE;
     BOOL m_bResumeAtKeyFrame = FALSE;
     BOOL m_bWaitingForKeyFrame = FALSE;
-    int m_iInterlaced = -1;
-    int m_nSoftTelecine = 0;
 };
