@@ -350,7 +350,6 @@ class __declspec(uuid("EE30215D-164F-4A92-A4EB-9D4C13390F9F")) CLAVVideo
         DWORD HWAccel;
         BOOL bHWFormats[HWCodec_NB];
         DWORD HWAccelResFlags;
-        BOOL HWAccelCUVIDXVA;
         DWORD HWDeintMode;
         DWORD HWDeintOutput;
         DWORD DeintFieldOrder;

@@ -316,7 +316,7 @@ interface __declspec(uuid("FA40D6E9-4D38-4761-ADD2-71A9EC5FD32F")) ILAVVideoSett
     // Get the deinterlacing output for the hardware decoder
     STDMETHOD_(LAVDeintOutput, GetHWAccelDeintOutput)() = 0;
 
-    // deprecated. HQ mode is only supported by NVIDIA CUVID/NVDEC and officially deprecated by NVIDIA
+    // DEPRECATED, has no effect
     STDMETHOD(SetHWAccelDeintHQ)(BOOL bHQ) = 0;
     STDMETHOD_(BOOL, GetHWAccelDeintHQ)() = 0;
 
@@ -377,9 +377,9 @@ interface __declspec(uuid("FA40D6E9-4D38-4761-ADD2-71A9EC5FD32F")) ILAVVideoSett
     STDMETHOD_(LAVDeintMode, GetDeinterlacingMode)() = 0;
 
     // Set the index of the GPU to be used for hardware decoding
-    // Only supported for CUVID and DXVA2 copy-back. If the device is not valid, it'll fallback to auto-detection
+    // Only supported for NVDEC and DXVA2 copy-back. If the device is not valid, it'll fallback to auto-detection
     // Must be called before an input is connected to LAV Video, and the setting is non-persistent
-    // NOTE: For CUVID, the index defines the index of the CUDA capable device, while for DXVA2, the list includes all
+    // NOTE: For NVDEC, the index defines the index of the CUDA capable device, while for DXVA2, the list includes all
     // D3D9 devices
     STDMETHOD(SetGPUDeviceIndex)(DWORD dwDevice) = 0;
 

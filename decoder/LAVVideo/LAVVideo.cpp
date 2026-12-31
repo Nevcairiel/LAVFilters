@@ -155,8 +155,6 @@ HRESULT CLAVVideo::LoadDefaults()
 
     m_settings.HWAccelResFlags = LAVHWResFlag_SD | LAVHWResFlag_HD | LAVHWResFlag_UHD;
 
-    m_settings.HWAccelCUVIDXVA = TRUE;
-
     m_settings.HWDeintMode = HWDeintMode_Weave;
     m_settings.HWDeintOutput = DeintOutput_FramePerField;
 
@@ -350,10 +348,6 @@ HRESULT CLAVVideo::ReadSettings(HKEY rootKey)
         dwVal = regHW.ReadDWORD(L"HWAccelDeviceD3D11Desc", hr);
         if (SUCCEEDED(hr))
             m_settings.HWAccelDeviceD3D11Desc = dwVal;
-
-        bFlag = regHW.ReadBOOL(L"HWAccelCUVIDXVA", hr);
-        if (SUCCEEDED(hr))
-            m_settings.HWAccelCUVIDXVA = bFlag;
     }
 
     return S_OK;
@@ -417,8 +411,6 @@ HRESULT CLAVVideo::SaveSettings()
 
         regHW.WriteDWORD(L"HWAccelDeviceD3D11", m_settings.HWAccelDeviceD3D11);
         regHW.WriteDWORD(L"HWAccelDeviceD3D11Desc", m_settings.HWAccelDeviceD3D11Desc);
-
-        regHW.WriteBOOL(L"HWAccelCUVIDXVA", m_settings.HWAccelCUVIDXVA);
 
         reg.WriteDWORD(L"SWDeintMode", m_settings.SWDeintMode);
         reg.WriteDWORD(L"SWDeintOutput", m_settings.SWDeintOutput);
@@ -2745,13 +2737,12 @@ STDMETHODIMP_(LAVDeintOutput) CLAVVideo::GetHWAccelDeintOutput()
 
 STDMETHODIMP CLAVVideo::SetHWAccelDeintHQ(BOOL bHQ)
 {
-    m_settings.HWAccelCUVIDXVA = bHQ;
-    return SaveSettings();
+    return S_OK;
 }
 
 STDMETHODIMP_(BOOL) CLAVVideo::GetHWAccelDeintHQ()
 {
-    return m_settings.HWAccelCUVIDXVA;
+    return FALSE;
 }
 
 STDMETHODIMP CLAVVideo::SetSWDeintMode(LAVSWDeintModes deintMode)

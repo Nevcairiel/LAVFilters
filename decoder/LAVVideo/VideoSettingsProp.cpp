@@ -156,9 +156,6 @@ HRESULT CLAVVideoSettingsProp::OnApplyChanges()
         dwVal--;
     m_pVideoSettings->SetHWAccelDeviceIndex(m_pVideoSettings->GetHWAccel(), dwVal, 0);
 
-    BOOL bHWAccelCUVIDDXVA = (BOOL)SendDlgItemMessage(m_Dlg, IDC_HWACCEL_CUVID_DXVA, BM_GETCHECK, 0, 0);
-    m_pVideoSettings->SetHWAccelDeintHQ(bHWAccelCUVIDDXVA);
-
     BOOL bHWDeint = (BOOL)SendDlgItemMessage(m_Dlg, IDC_HWDEINT_ENABLE, BM_GETCHECK, 0, 0);
     m_pVideoSettings->SetHWAccelDeintMode(bHWDeint ? HWDeintMode_Hardware : HWDeintMode_Weave);
 
@@ -245,7 +242,7 @@ HRESULT CLAVVideoSettingsProp::OnActivate()
                           L"(Auto) - Stream AR will not be used on files with a container AR (recommended).");
 
     WCHAR hwAccelNone[] = L"None";
-    WCHAR hwAccelCUDA[] = L"NVIDIA CUVID (old)";
+    WCHAR hwAccelCUDA[] = L"NVIDIA NVDEC";
     WCHAR hwAccelQuickSync[] = L"Intel\xae QuickSync (old)";
     WCHAR hwAccelDXVA2CB[] = L"DXVA2 (copy-back)";
     WCHAR hwAccelDXVA2N[] = L"DXVA2 (native)";
@@ -291,9 +288,6 @@ HRESULT CLAVVideoSettingsProp::OnActivate()
 
     addHint(IDC_HWACCEL_MPEG4, L"EXPERIMENTAL! The MPEG4-ASP decoder is known to be unstable! Use at your own peril!");
     addHint(IDC_HWACCEL_H264MVC, L"Intel GPU only.\nMVC acceleration is not supported on other graphics cards.");
-    addHint(IDC_HWACCEL_CUVID_DXVA, L"Enable DXVA video processing for CUVID decoding, enables hybrid decoding and can "
-                                    L"affect deinterlacing quality.\n\nNote: Using DXVA2-CopyBack is recommended for "
-                                    L"hybrid decoding instead of using CUVID in DXVA mode.");
 
     addHint(IDC_HWRES_SD, L"Use Hardware Decoding for Standard-definition content (DVD, SDTV)\n\nThis affects all "
                           L"videos with a resolution less than 1024x576 (DVD resolution)");
@@ -366,8 +360,6 @@ HRESULT CLAVVideoSettingsProp::OnActivate()
         SendDlgItemMessage(m_Dlg, IDC_HWRES_HD, BM_SETCHECK, !!(m_HWRes & LAVHWResFlag_HD), 0);
         SendDlgItemMessage(m_Dlg, IDC_HWRES_UHD, BM_SETCHECK, !!(m_HWRes & LAVHWResFlag_UHD), 0);
 
-        SendDlgItemMessage(m_Dlg, IDC_HWACCEL_CUVID_DXVA, BM_SETCHECK, m_HWAccelCUVIDDXVA, 0);
-
         SendDlgItemMessage(m_Dlg, IDC_HWDEINT_ENABLE, BM_SETCHECK, (m_HWDeintAlgo == HWDeintMode_Hardware), 0);
 
         SendDlgItemMessage(m_Dlg, IDC_HWDEINT_OUT_FILM, BM_SETCHECK, (m_HWDeintOutMode == DeintOutput_FramePer2Field),
@@ -420,10 +412,7 @@ HRESULT CLAVVideoSettingsProp::UpdateHWOptions()
     BOOL bDVD = bEnabled && (BOOL)SendDlgItemMessage(m_Dlg, IDC_HWACCEL_MPEG2, BM_GETCHECK, 0, 0);
     BOOL bHEVC = bEnabled && (hwAccel != HWAccel_QuickSync);
     BOOL bVP9 = bEnabled && (hwAccel != HWAccel_QuickSync);
-    BOOL bAV1 = bEnabled && (hwAccel != HWAccel_QuickSync) && (hwAccel != HWAccel_CUDA);
-
-    ShowWindow(GetDlgItem(m_Dlg, IDC_HWACCEL_CUVID_DXVA),
-               (hwAccel == HWAccel_CUDA && !IsWindows10OrNewer()) ? SW_SHOW : SW_HIDE);
+    BOOL bAV1 = bEnabled && (hwAccel != HWAccel_QuickSync);
 
     EnableWindow(GetDlgItem(m_Dlg, IDC_HWACCEL_H264), bEnabled);
     EnableWindow(GetDlgItem(m_Dlg, IDC_HWACCEL_VC1), bEnabled);
@@ -543,7 +532,6 @@ HRESULT CLAVVideoSettingsProp::LoadData()
     }
 
     m_HWRes = m_pVideoSettings->GetHWAccelResolutionFlags();
-    m_HWAccelCUVIDDXVA = m_pVideoSettings->GetHWAccelDeintHQ();
 
     m_HWDeintAlgo = m_pVideoSettings->GetHWAccelDeintMode();
     m_HWDeintOutMode = m_pVideoSettings->GetHWAccelDeintOutput();
@@ -836,14 +824,6 @@ INT_PTR CLAVVideoSettingsProp::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPa
         {
             lValue = SendDlgItemMessage(m_Dlg, LOWORD(wParam), CB_GETCURSEL, 0, 0);
             if (lValue != m_HWDeviceIndex)
-            {
-                SetDirty();
-            }
-        }
-        else if (LOWORD(wParam) == IDC_HWACCEL_CUVID_DXVA && HIWORD(wParam) == BN_CLICKED)
-        {
-            bValue = (BOOL)SendDlgItemMessage(m_Dlg, LOWORD(wParam), BM_GETCHECK, 0, 0);
-            if (bValue != m_HWAccelCUVIDDXVA)
             {
                 SetDirty();
             }
