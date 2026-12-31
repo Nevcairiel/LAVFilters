@@ -2691,6 +2691,8 @@ STDMETHODIMP CLAVFDemuxer::AddStream(int streamId, bool bIsVideoEnhancementLayer
     const char *title = lavf_get_stream_title(pStream);
     if (title)
         s.trackName = title;
+    if (s.trackName.empty() && pStream->codecpar->codec_id == AV_CODEC_ID_ARIB_CAPTION)
+        s.trackName = "ARIB";
 
     // determine if the stream is an EL stream
     if (bIsVideoEnhancementLayer == false && pStream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)

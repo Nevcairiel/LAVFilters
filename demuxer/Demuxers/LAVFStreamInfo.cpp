@@ -745,6 +745,7 @@ static std::string GetDefaultVOBSubHeader(int w, int h)
 // Map codec ids to media subtypes
 // clang-format off
 static FormatMapping subtitle_format_map[] = {
+    { AV_CODEC_ID_ARIB_CAPTION,         &MEDIASUBTYPE_ARIB_CAPTION },
     { AV_CODEC_ID_TEXT,                 &MEDIASUBTYPE_UTF8 },
     { AV_CODEC_ID_SRT,                  &MEDIASUBTYPE_UTF8 },
     { AV_CODEC_ID_SUBRIP,               &MEDIASUBTYPE_UTF8 },
@@ -803,6 +804,9 @@ STDMETHODIMP CLAVFStreamInfo::CreateSubtitleMediaType(AVFormatContext *avctx, AV
         // convert to wchar
         SafeMultiByteToWideChar(CP_UTF8, 0, title, -1, subInfo->TrackName, 256);
     }
+
+    if (avstream->codecpar->codec_id == AV_CODEC_ID_ARIB_CAPTION && !subInfo->TrackName[0])
+        wcscpy_s(subInfo->TrackName, L"ARIB");
 
     subInfo->dwOffset = sizeof(SUBTITLEINFO);
 
