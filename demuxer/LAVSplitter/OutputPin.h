@@ -107,16 +107,25 @@ class CLAVOutputPin
     DWORD GetStreamId() { return m_streamId; };
     void SetStreamId(DWORD newStreamId) { m_streamId = newStreamId; };
 
-    void SetNewMediaTypes(std::deque<CMediaType> pmts)
+    std::deque<CMediaType> SetNewMediaTypes(std::deque<CMediaType> pmts)
     {
         CAutoLock lock(&m_csMT);
-        m_mts = pmts;
+        m_mts.swap(pmts);
         SetQueueSizes();
+        return pmts;
     }
     void SendMediaType(CMediaType *mt)
     {
         CAutoLock lock(&m_csMT);
+        SAFE_DELETE(m_newMT);
         m_newMT = mt;
+        // The graph is stopped during a delegated ARIB switch. Set the output
+        // type now so the delivery thread never needs the filter lock on Stop.
+        if (mt && mt->subtype == MEDIASUBTYPE_ARIB_CAPTION)
+        {
+            SetMediaType(mt);
+            m_StreamMT = *mt;
+        }
     }
     void SetStreamMediaType(CMediaType *mt)
     {

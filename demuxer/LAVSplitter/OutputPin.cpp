@@ -380,7 +380,7 @@ HRESULT CLAVOutputPin::QueuePacket(Packet *pPacket)
 
     {
         CAutoLock lock(&m_csMT);
-        if (m_newMT && pPacket)
+        if (m_newMT && pPacket && m_newMT->subtype != MEDIASUBTYPE_ARIB_CAPTION)
         {
             DbgLog((LOG_TRACE, 10, L"::QueuePacket() - Found new Media Type"));
             pPacket->pmt = CreateMediaType(m_newMT);
@@ -483,6 +483,7 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
     HRESULT hr = S_OK;
     IMediaSample *pSample = nullptr;
     bool bPacketOwnedBySample = false;
+    bool sendARIBType = false;
 
     long nBytes = (long)pPacket->GetDataSize();
 
@@ -583,6 +584,18 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
         }
     }
 
+    // A seek may flush the first queued management group. Keep a delegated
+    // ARIB type change pending until a sample actually reaches the renderer.
+    if (IsSubtitlePin())
+    {
+        CAutoLock lock(&m_csMT);
+        if (m_newMT && m_newMT->subtype == MEDIASUBTYPE_ARIB_CAPTION)
+        {
+            CHECK_HR(hr = pSample->SetMediaType(m_newMT));
+            pPacket->bDiscontinuity = true;
+            sendARIBType = true;
+        }
+    }
     CHECK_HR(hr = pSample->SetActualDataLength(nBytes));
     CHECK_HR(hr = pSample->SetTime(fTimeValid ? &pPacket->rtStart : nullptr, fTimeValid ? &pPacket->rtStop : nullptr));
     CHECK_HR(hr = pSample->SetMediaTime(nullptr, nullptr));
@@ -591,6 +604,11 @@ HRESULT CLAVOutputPin::DeliverPacket(Packet *pPacket)
     CHECK_HR(hr = pSample->SetPreroll(fTimeValid && pPacket->rtStart < 0));
     // Deliver
     CHECK_HR(hr = Deliver(pSample));
+    if (sendARIBType && hr == S_OK)
+    {
+        CAutoLock lock(&m_csMT);
+        SAFE_DELETE(m_newMT);
+    }
 
 done:
     if (!bPacketOwnedBySample)
