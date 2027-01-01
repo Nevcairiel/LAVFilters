@@ -179,6 +179,15 @@ static const WCHAR *pixFmtSettingsMap[LAVOutPixFmt_NB] = {L"yv12",  L"nv12", L"y
                                                           L"p210",  L"y410", L"p016", L"p216", L"y416", L"rgb32",
                                                           L"rgb24", L"v210", L"v410", L"yv16", L"yv24", L"rgb48"};
 
+// Decoders can get removed, but may still be selected in saved settings or by applications
+static LAVHWAccel ReplaceRemovedHWAccel(DWORD dwHWAccel)
+{
+    if (dwHWAccel == HWAccel_QuickSync)
+        return IsWindows8OrNewer() ? HWAccel_D3D11 : HWAccel_DXVA2CopyBack;
+
+    return (LAVHWAccel)dwHWAccel;
+}
+
 HRESULT CLAVVideo::LoadSettings()
 {
     LoadDefaults();
@@ -287,7 +296,7 @@ HRESULT CLAVVideo::ReadSettings(HKEY rootKey)
     {
         dwVal = regHW.ReadDWORD(L"HWAccel", hr);
         if (SUCCEEDED(hr))
-            m_settings.HWAccel = dwVal;
+            m_settings.HWAccel = ReplaceRemovedHWAccel(dwVal);
 
         bFlag = regHW.ReadBOOL(L"h264", hr);
         if (SUCCEEDED(hr))
@@ -2687,7 +2696,7 @@ STDMETHODIMP_(DWORD) CLAVVideo::CheckHWAccelSupport(LAVHWAccel hwAccel)
 
 STDMETHODIMP CLAVVideo::SetHWAccel(LAVHWAccel hwAccel)
 {
-    m_settings.HWAccel = hwAccel;
+    m_settings.HWAccel = ReplaceRemovedHWAccel(hwAccel);
     return SaveSettings();
 }
 

@@ -243,7 +243,6 @@ HRESULT CLAVVideoSettingsProp::OnActivate()
 
     WCHAR hwAccelNone[] = L"None";
     WCHAR hwAccelCUDA[] = L"NVIDIA NVDEC";
-    WCHAR hwAccelQuickSync[] = L"Intel\xae QuickSync (old)";
     WCHAR hwAccelDXVA2CB[] = L"DXVA2 (copy-back)";
     WCHAR hwAccelDXVA2N[] = L"DXVA2 (native)";
     WCHAR hwAccelD3D11[] = L"D3D11";
@@ -252,7 +251,6 @@ HRESULT CLAVVideoSettingsProp::OnActivate()
     AddComboBoxEntryWithData(m_Dlg, IDC_HWACCEL, hwAccelDXVA2N, HWAccel_DXVA2Native);
     AddComboBoxEntryWithData(m_Dlg, IDC_HWACCEL, hwAccelD3D11, HWAccel_D3D11);
     AddComboBoxEntryWithData(m_Dlg, IDC_HWACCEL, hwAccelCUDA, HWAccel_CUDA);
-    AddComboBoxEntryWithData(m_Dlg, IDC_HWACCEL, hwAccelQuickSync, HWAccel_QuickSync);
 
     // Init the fieldorder Combo Box
     SendDlgItemMessage(m_Dlg, IDC_DEINT_FIELDORDER, CB_RESETCONTENT, 0, 0);
@@ -406,22 +404,19 @@ HRESULT CLAVVideoSettingsProp::UpdateHWOptions()
 
     DWORD dwSupport = m_pVideoSettings->CheckHWAccelSupport(hwAccel);
     BOOL bEnabled = (hwAccel != HWAccel_None) && dwSupport;
-    BOOL bHWDeint = bEnabled && (hwAccel == HWAccel_CUDA || hwAccel == HWAccel_QuickSync);
+    BOOL bHWDeint = bEnabled && (hwAccel == HWAccel_CUDA);
     BOOL bHWDeintEnabled = bHWDeint && (BOOL)SendDlgItemMessage(m_Dlg, IDC_HWDEINT_ENABLE, BM_GETCHECK, 0, 0);
     BOOL bCUDAOnly = bEnabled && (hwAccel == HWAccel_CUDA);
     BOOL bDVD = bEnabled && (BOOL)SendDlgItemMessage(m_Dlg, IDC_HWACCEL_MPEG2, BM_GETCHECK, 0, 0);
-    BOOL bHEVC = bEnabled && (hwAccel != HWAccel_QuickSync);
-    BOOL bVP9 = bEnabled && (hwAccel != HWAccel_QuickSync);
-    BOOL bAV1 = bEnabled && (hwAccel != HWAccel_QuickSync);
 
     EnableWindow(GetDlgItem(m_Dlg, IDC_HWACCEL_H264), bEnabled);
     EnableWindow(GetDlgItem(m_Dlg, IDC_HWACCEL_VC1), bEnabled);
     EnableWindow(GetDlgItem(m_Dlg, IDC_HWACCEL_MPEG2), bEnabled);
 
     EnableWindow(GetDlgItem(m_Dlg, IDC_HWACCEL_MPEG4), bCUDAOnly);
-    EnableWindow(GetDlgItem(m_Dlg, IDC_HWACCEL_HEVC), bHEVC);
-    EnableWindow(GetDlgItem(m_Dlg, IDC_HWACCEL_VP9), bVP9);
-    EnableWindow(GetDlgItem(m_Dlg, IDC_HWACCEL_AV1), bAV1);
+    EnableWindow(GetDlgItem(m_Dlg, IDC_HWACCEL_HEVC), bEnabled);
+    EnableWindow(GetDlgItem(m_Dlg, IDC_HWACCEL_VP9), bEnabled);
+    EnableWindow(GetDlgItem(m_Dlg, IDC_HWACCEL_AV1), bEnabled);
 
     EnableWindow(GetDlgItem(m_Dlg, IDC_HWRES_SD), bEnabled);
     EnableWindow(GetDlgItem(m_Dlg, IDC_HWRES_HD), bEnabled);

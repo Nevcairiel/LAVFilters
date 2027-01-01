@@ -123,7 +123,7 @@ typedef enum LAVHWAccel
 {
     HWAccel_None,
     HWAccel_CUDA,
-    HWAccel_QuickSync,
+    HWAccel_QuickSync, // Removed, selects D3D11 instead
     HWAccel_DXVA2,
     HWAccel_DXVA2CopyBack = HWAccel_DXVA2,
     HWAccel_DXVA2Native,
