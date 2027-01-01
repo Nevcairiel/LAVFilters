@@ -59,13 +59,25 @@ class CDecNVDEC : public CDecAvcodec
         REFERENCE_TIME rtFrameDuration;
     };
 
+    enum DeintProcessing
+    {
+        Deint_None,        // not processed, flags unchanged
+        Deint_Progressive, // processed as progressive, flags unchanged
+        Deint_Film,        // soft telecine: processed as progressive, and marked as such
+        Deint_Frame,       // deinterlaced, one output
+        Deint_Fields,      // deinterlaced, one output per field
+    };
+
     static enum AVPixelFormat get_nvdec_format(struct AVCodecContext *s, const enum AVPixelFormat *pix_fmts);
     static int get_nvdec_buffer(struct AVCodecContext *c, AVFrame *pic, int flags);
 
     NVDECPictureInfo GetCurrentPictureInfo();
 
-    // Decide how to output a picture, sets m_nHeldFields, m_bHeldProgressive, and the flags of the frame
-    void DecideDeinterlacing(LAVFrame *pFrame, BOOL bProgressiveSequence);
+    // Decide how the hardware deinterlacer handles a picture. Call it when the picture arrives from the decoder
+    DeintProcessing DecideDeinterlacing(const LAVFrame *pFrame, BOOL bProgressiveSequence);
+
+    // Set the flags of a frame for the output of the deinterlacer
+    static void SetDeinterlacedFlags(LAVFrame *pFrame, DeintProcessing deint);
 
     // Deliver the held picture, if any. rtNext is the start time of the following picture
     HRESULT DeliverHeldPicture(REFERENCE_TIME rtNext);
@@ -89,10 +101,8 @@ class CDecNVDEC : public CDecAvcodec
 
     // The last picture is held until the start time of the next one is known
     LAVFrame *m_pHeldFrame = nullptr;
-    int m_nHeldFields = 1;          // 2 if both fields are output as frames
-    BOOL m_bHeldProgressive = TRUE; // not deinterlaced
+    DeintProcessing m_HeldDeint = Deint_None;
 
     REFERENCE_TIME m_rtLastDiff = AV_NOPTS_VALUE; // time between the last two pictures
-    BOOL m_bLastTFF = TRUE;                       // field order of the last picture outside of soft telecine
     BOOL m_bLastMapInterlaced = FALSE;            // the deinterlacer still holds a field
 };

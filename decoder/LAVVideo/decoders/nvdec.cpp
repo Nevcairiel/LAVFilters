@@ -180,7 +180,6 @@ STDMETHODIMP CDecNVDEC::InitDecoder(AVCodecID codec, const CMediaType *pmt, cons
 
     ReleaseFrame(&m_pHeldFrame);
     m_rtLastDiff = AV_NOPTS_VALUE;
-    m_bLastTFF = TRUE;
 
     m_bFailHWDecode = FALSE;
     m_bDeintAvailable = IsDeintCodec(codec);
@@ -332,18 +331,25 @@ HRESULT CDecNVDEC::HandleDXVA2Frame(LAVFrame *pFrame)
         pHWFrame->opaque_ref ? *(const NVDECPictureInfo *)pHWFrame->opaque_ref->data : GetCurrentPictureInfo();
 
     m_pHeldFrame = pFrame;
-    m_nHeldFields = 1;
-    m_bHeldProgressive = TRUE;
+    m_HeldDeint = Deint_None;
 
     if (IsDeintCodec(m_nCodecId))
     {
         // Frames are already mapped if the driver doesn't support deinterlacing them
         m_bDeintAvailable = (pHWFrame->data[0] == nullptr);
         if (m_bDeintAvailable)
-            DecideDeinterlacing(pFrame, info.bProgressiveSequence);
+        {
+            m_HeldDeint = DecideDeinterlacing(pFrame, info.bProgressiveSequence);
+            SetDeinterlacedFlags(pFrame, m_HeldDeint);
+        }
 
-        if ((m_iInterlaced == 1 || m_nHeldFields == 2) && info.rtFrameDuration > 0)
-            pFrame->avgFrameDuration = info.rtFrameDuration / m_nHeldFields;
+        if (info.rtFrameDuration > 0)
+        {
+            if (m_HeldDeint == Deint_Fields)
+                pFrame->avgFrameDuration = info.rtFrameDuration / 2;
+            else if (m_iInterlaced == 1)
+                pFrame->avgFrameDuration = info.rtFrameDuration;
+        }
     }
 
     if (pFrame->flags & LAV_FRAME_FLAG_END_OF_SEQUENCE)
@@ -352,39 +358,36 @@ HRESULT CDecNVDEC::HandleDXVA2Frame(LAVFrame *pFrame)
     return S_OK;
 }
 
-void CDecNVDEC::DecideDeinterlacing(LAVFrame *pFrame, BOOL bProgressiveSequence)
+CDecNVDEC::DeintProcessing CDecNVDEC::DecideDeinterlacing(const LAVFrame *pFrame, BOOL bProgressiveSequence)
 {
     const LAVDeintMode mode = m_pSettings->GetDeinterlacingMode();
-    const BOOL bSoftTelecine = m_nSoftTelecine > 0;
-
-    // The field order alternates in soft telecine, but the deinterlacer needs a constant one
-    if (m_nCodecId == AV_CODEC_ID_H264 || m_nCodecId == AV_CODEC_ID_MPEG2VIDEO)
-    {
-        if (!bSoftTelecine)
-            m_bLastTFF = !!(((const AVFrame *)pFrame->priv_data)->flags & AV_FRAME_FLAG_TOP_FIELD_FIRST);
-        else if (m_pSettings->GetDeintFieldOrder() == DeintFieldOrder_Auto && mode != DeintMode_Disable)
-            pFrame->tff = m_bLastTFF;
-    }
 
     if (m_pSettings->GetHWAccelDeintMode() == HWDeintMode_Weave || mode == DeintMode_Disable)
-        return;
+        return Deint_None;
+
+    // Pictures in soft telecine are complete film frames, even those flagged as interlaced. Broadcasts often only mark
+    // the pictures with a repeated field as progressive. Deinterlacing would only cost detail.
+    if (m_nSoftTelecine > 0)
+        return Deint_Film;
 
     // Leave progressive sequences to the renderer, even if a picture is flagged as interlaced
-    if (bProgressiveSequence && (bSoftTelecine || mode != DeintMode_Force))
-        return;
+    if (bProgressiveSequence && mode != DeintMode_Force)
+        return Deint_Progressive;
 
-    // Pictures in soft telecine are always deinterlaced, but only output once, to preserve the original frame rate
-    if (!bSoftTelecine && !pFrame->interlaced)
-        return;
+    // The aggressive and force modes are already part of this flag
+    if (!pFrame->interlaced)
+        return Deint_Progressive;
 
-    if (!bSoftTelecine && m_pSettings->GetHWAccelDeintOutput() == DeintOutput_FramePerField)
-    {
-        m_nHeldFields = 2;
+    return (m_pSettings->GetHWAccelDeintOutput() == DeintOutput_FramePerField) ? Deint_Fields : Deint_Frame;
+}
+
+void CDecNVDEC::SetDeinterlacedFlags(LAVFrame *pFrame, DeintProcessing deint)
+{
+    if (deint == Deint_Film || deint == Deint_Frame || deint == Deint_Fields)
+        pFrame->interlaced = 0;
+
+    if (deint == Deint_Fields)
         pFrame->repeat = 0;
-    }
-
-    m_bHeldProgressive = FALSE;
-    pFrame->interlaced = 0;
 }
 
 HRESULT CDecNVDEC::DeliverHeldPicture(REFERENCE_TIME rtNext)
@@ -402,6 +405,7 @@ HRESULT CDecNVDEC::DeliverHeldPicture(REFERENCE_TIME rtNext)
     // Without a stop time, a default based on the frame rate is used when the frame is delivered
     pFrames[0]->rtStop = AV_NOPTS_VALUE;
 
+    const BOOL bFields = (m_HeldDeint == Deint_Fields);
     REFERENCE_TIME rtSecond = AV_NOPTS_VALUE, rtStop = AV_NOPTS_VALUE;
     const REFERENCE_TIME rtStart = pFrames[0]->rtStart;
     if (rtStart != AV_NOPTS_VALUE)
@@ -411,31 +415,32 @@ HRESULT CDecNVDEC::DeliverHeldPicture(REFERENCE_TIME rtNext)
             m_rtLastDiff = rtNext - rtStart;
 
         REFERENCE_TIME rtDiff = m_rtLastDiff;
-        if (rtDiff == AV_NOPTS_VALUE && m_nHeldFields == 2 && pFrames[0]->avgFrameDuration > 0)
+        if (rtDiff == AV_NOPTS_VALUE && bFields && pFrames[0]->avgFrameDuration > 0)
             rtDiff = pFrames[0]->avgFrameDuration * 2;
 
         if (rtDiff != AV_NOPTS_VALUE)
         {
             rtSecond = rtStart + rtDiff / 2;
             rtStop = rtStart + rtDiff;
-            pFrames[0]->rtStop = (m_nHeldFields == 2) ? rtSecond : rtStop;
+            pFrames[0]->rtStop = bFields ? rtSecond : rtStop;
         }
     }
 
     // This has to happen first, the frame is gone once it was delivered
-    if (m_nHeldFields == 2 && SUCCEEDED(CreateSecondField(pFrames[0], &pFrames[1])))
+    if (bFields && SUCCEEDED(CreateSecondField(pFrames[0], &pFrames[1])))
     {
         pFrames[0]->flags &= ~LAV_FRAME_FLAG_END_OF_SEQUENCE;
         pFrames[1]->rtStart = rtSecond;
         pFrames[1]->rtStop = rtStop;
     }
 
+    const BOOL bProgressive = (m_HeldDeint != Deint_Frame && m_HeldDeint != Deint_Fields);
     const BOOL bTFF = pFrames[0]->tff;
     HRESULT hr = S_OK;
     for (int i = 0; i < 2 && pFrames[i]; i++)
     {
         AVFrame *pSW = nullptr;
-        hr = ReadbackFrame(pHWFrame, m_bHeldProgressive, bTFF, i == 1, &pSW);
+        hr = ReadbackFrame(pHWFrame, bProgressive, bTFF, i == 1, &pSW);
         if (SUCCEEDED(hr))
             hr = DeliverReadback(pFrames[i], pSW);
         else
