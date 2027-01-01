@@ -485,7 +485,22 @@ HRESULT CDecNVDEC::ReadbackFrame(const AVFrame *pSrc, BOOL bProgressive, BOOL bT
     if (pSrc->data[0] == nullptr)
     {
         pMapped = av_frame_alloc();
-        ret = pMapped ? av_nvdec_map_frame(pMapped, pSrc, bProgressive, bTFF, bSecondField) : AVERROR(ENOMEM);
+        if (pMapped == nullptr)
+            ret = AVERROR(ENOMEM);
+
+        // The deinterlacer is one field behind, and the first progressive picture after it still returns its last
+        // field. Mapping the picture twice avoids losing it.
+        if (ret >= 0 && bProgressive && m_bLastMapInterlaced)
+        {
+            ret = av_nvdec_map_frame(pMapped, pSrc, bProgressive, bTFF, bSecondField);
+            av_frame_unref(pMapped);
+        }
+
+        if (ret >= 0)
+            ret = av_nvdec_map_frame(pMapped, pSrc, bProgressive, bTFF, bSecondField);
+
+        if (ret >= 0)
+            m_bLastMapInterlaced = !bProgressive;
     }
 
     // Without a buffer in the destination, ffmpeg uses its own pool of pinned memory, which is several times faster

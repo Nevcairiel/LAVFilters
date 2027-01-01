@@ -94,4 +94,5 @@ class CDecNVDEC : public CDecAvcodec
 
     REFERENCE_TIME m_rtLastDiff = AV_NOPTS_VALUE; // time between the last two pictures
     BOOL m_bLastTFF = TRUE;                       // field order of the last picture outside of soft telecine
+    BOOL m_bLastMapInterlaced = FALSE;            // the deinterlacer still holds a field
 };
