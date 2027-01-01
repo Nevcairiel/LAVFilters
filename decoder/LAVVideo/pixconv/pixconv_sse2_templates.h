@@ -29,7 +29,7 @@
 #define PIXCONV_LOAD_DITHER_COEFFS(reg, line, bits, name) \
     const uint16_t *name = dither_8x8_256[(line) % 8];    \
     reg = _mm_load_si128((const __m128i *)name);          \
-    reg = _mm_srli_epi16(reg, 8 - bits); /* shift to the required dithering strength */
+    reg = _mm_srli_epi16(reg, 8 - (bits)); /* shift to the required dithering strength */
 
 // Load 8 16-bit pixels into a register, using aligned memory access
 // reg   - register to store pixels in
