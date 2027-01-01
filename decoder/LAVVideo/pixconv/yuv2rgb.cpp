@@ -316,10 +316,8 @@ __forceinline static int yuv2rgb_convert_pixels(const uint8_t *&srcY, const uint
         xmm4 = _mm_madd_epi16(xmm4, coeffs->cR_Cr);
         xmm6 = _mm_srai_epi32(xmm6, 13); /* Reduce to 12 bit */
         xmm4 = _mm_srai_epi32(xmm4, 13);
-        xmm6 = _mm_packs_epi32(xmm6, xmm7); /* Pack back into 16 bit cells */
-        xmm4 = _mm_packs_epi32(xmm4, xmm7);
-        xmm6 = _mm_unpacklo_epi64(xmm4, xmm6); /* Interleave both parts */
-        xmm6 = _mm_add_epi16(xmm6, xmm0);      /* R (12bit) */
+        xmm6 = _mm_packs_epi32(xmm4, xmm6); /* Pack back into 16 bit cells */
+        xmm6 = _mm_add_epi16(xmm6, xmm0);   /* R (12bit) */
 
         xmm5 = xmm1;
         xmm4 = xmm3;
@@ -327,19 +325,15 @@ __forceinline static int yuv2rgb_convert_pixels(const uint8_t *&srcY, const uint
         xmm4 = _mm_madd_epi16(xmm4, coeffs->cG_Cb_cG_Cr);
         xmm5 = _mm_srai_epi32(xmm5, 13); /* Reduce to 12 bit */
         xmm4 = _mm_srai_epi32(xmm4, 13);
-        xmm5 = _mm_packs_epi32(xmm5, xmm7); /* Pack back into 16 bit cells */
-        xmm4 = _mm_packs_epi32(xmm4, xmm7);
-        xmm5 = _mm_unpacklo_epi64(xmm4, xmm5); /* Interleave both parts */
-        xmm5 = _mm_add_epi16(xmm5, xmm0);      /* G (12bit) */
+        xmm5 = _mm_packs_epi32(xmm4, xmm5); /* Pack back into 16 bit cells */
+        xmm5 = _mm_add_epi16(xmm5, xmm0);   /* G (12bit) */
 
         xmm1 = _mm_madd_epi16(xmm1, coeffs->cB_Cb); /* Result is 25 bits (12 from chroma, 13 from coeff) */
         xmm3 = _mm_madd_epi16(xmm3, coeffs->cB_Cb);
         xmm1 = _mm_srai_epi32(xmm1, 13); /* Reduce to 12 bit */
         xmm3 = _mm_srai_epi32(xmm3, 13);
-        xmm1 = _mm_packs_epi32(xmm1, xmm7); /* Pack back into 16 bit cells */
-        xmm3 = _mm_packs_epi32(xmm3, xmm7);
-        xmm1 = _mm_unpacklo_epi64(xmm3, xmm1); /* Interleave both parts */
-        xmm1 = _mm_add_epi16(xmm1, xmm0);      /* B (12bit) */
+        xmm1 = _mm_packs_epi32(xmm3, xmm1); /* Pack back into 16 bit cells */
+        xmm1 = _mm_add_epi16(xmm1, xmm0);   /* B (12bit) */
     }
     else
     {
@@ -434,35 +428,25 @@ __forceinline static int yuv2rgb_convert_pixels(const uint8_t *&srcY, const uint
     }
     else
     {
-        // RGB 24 output is terribly inefficient due to the un-aligned size of 3 bytes per pixel
-        uint32_t eax;
-        __declspec(align(16)) uint8_t rgbbuf[32];
-        *(uint32_t *)rgbbuf = _mm_cvtsi128_si32(xmm1);
-        xmm1 = _mm_srli_si128(xmm1, 4);
-        *(uint32_t *)(rgbbuf + 3) = _mm_cvtsi128_si32(xmm1);
-        xmm1 = _mm_srli_si128(xmm1, 4);
-        *(uint32_t *)(rgbbuf + 6) = _mm_cvtsi128_si32(xmm1);
-        xmm1 = _mm_srli_si128(xmm1, 4);
-        *(uint32_t *)(rgbbuf + 9) = _mm_cvtsi128_si32(xmm1);
+        // Remove the unused bytes, 4 pixels of 4 bytes turn into 12 bytes
+        const __m128i maskEven = _mm_set_epi32(0, 0x00FFFFFF, 0, 0x00FFFFFF);
+        const __m128i maskLow = _mm_set_epi32(0, 0, 0x0000FFFF, 0xFFFFFFFF);
 
-        *(uint32_t *)(rgbbuf + 16) = _mm_cvtsi128_si32(xmm2);
-        xmm2 = _mm_srli_si128(xmm2, 4);
-        *(uint32_t *)(rgbbuf + 19) = _mm_cvtsi128_si32(xmm2);
-        xmm2 = _mm_srli_si128(xmm2, 4);
-        *(uint32_t *)(rgbbuf + 22) = _mm_cvtsi128_si32(xmm2);
-        xmm2 = _mm_srli_si128(xmm2, 4);
-        *(uint32_t *)(rgbbuf + 25) = _mm_cvtsi128_si32(xmm2);
+        // Two pixels in the lower 6 bytes of each half
+        xmm3 = _mm_and_si128(_mm_srli_epi64(xmm1, 8), _mm_slli_epi64(maskEven, 24));
+        xmm4 = _mm_and_si128(_mm_srli_epi64(xmm2, 8), _mm_slli_epi64(maskEven, 24));
+        xmm1 = _mm_or_si128(_mm_and_si128(xmm1, maskEven), xmm3);
+        xmm2 = _mm_or_si128(_mm_and_si128(xmm2, maskEven), xmm4);
 
-        xmm1 = _mm_loadl_epi64((const __m128i *)(rgbbuf));
-        xmm2 = _mm_loadl_epi64((const __m128i *)(rgbbuf + 16));
+        // Close the gap between the halves
+        xmm1 = _mm_or_si128(_mm_and_si128(xmm1, maskLow), _mm_srli_si128(_mm_andnot_si128(maskLow, xmm1), 2));
+        xmm2 = _mm_or_si128(_mm_and_si128(xmm2, maskLow), _mm_srli_si128(_mm_andnot_si128(maskLow, xmm2), 2));
 
         _mm_storel_epi64((__m128i *)(dst), xmm1);
-        eax = *(uint32_t *)(rgbbuf + 8);
-        *(uint32_t *)(dst + 8) = eax;
+        *(uint32_t *)(dst + 8) = _mm_cvtsi128_si32(_mm_srli_si128(xmm1, 8));
 
         _mm_storel_epi64((__m128i *)(dst + dstStride), xmm2);
-        eax = *(uint32_t *)(rgbbuf + 24);
-        *(uint32_t *)(dst + dstStride + 8) = eax;
+        *(uint32_t *)(dst + dstStride + 8) = _mm_cvtsi128_si32(_mm_srli_si128(xmm2, 8));
 
         dst += 12;
     }
