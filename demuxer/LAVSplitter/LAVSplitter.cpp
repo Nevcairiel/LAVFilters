@@ -894,6 +894,14 @@ HRESULT CLAVSplitter::DeliverPacket(Packet *pPacket)
 
     if (pPacket->rtStart != Packet::INVALID_TIME)
     {
+        // ARIB packets can precede the corresponding video in TS file order.
+        // An out-of-range caption must not end the A/V segment early.
+        if (m_bStopValid && m_rtStop && pPacket->rtStart >= m_rtStop && pPin->IsSubtitlePin() &&
+            pPin->GetActiveMediaType().subtype == MEDIASUBTYPE_ARIB_CAPTION)
+        {
+            delete pPacket;
+            return S_FALSE;
+        }
         m_rtCurrent = pPacket->rtStop;
 
         if (m_bStopValid && m_rtStop && pPacket->rtStart > m_rtStop)
@@ -935,8 +943,12 @@ HRESULT CLAVSplitter::DeliverPacket(Packet *pPacket)
                             m_rtOffset, pPacket->StreamId, pPin->m_rtPrev, rt));
                 }
             }
-            pPacket->rtStart += m_rtOffset;
-            pPacket->rtStop += m_rtOffset;
+            // Subtitle preroll can arrive before the first A/V packet establishes the TS offset.
+            if (m_rtOffset != AV_NOPTS_VALUE)
+            {
+                pPacket->rtStart += m_rtOffset;
+                pPacket->rtStop += m_rtOffset;
+            }
 
             pPin->m_rtPrev = pPacket->rtStart;
         }
@@ -1324,17 +1336,110 @@ STDMETHODIMP CLAVSplitter::ReselectSubs(int streamId)
     return E_FAIL;
 }
 
-static int QueryAcceptMediaTypes(IPin *pPin, std::deque<CMediaType> pmts)
+static int QueryAcceptMediaTypes(IPin *pPin, const std::deque<CMediaType> &pmts, bool allowUnspecified = false)
 {
+    int fallback = -1;
     for (unsigned int i = 0; i < pmts.size(); i++)
     {
-        if (S_OK == pPin->QueryAccept(&pmts[i]))
+        const HRESULT hr = pPin->QueryAccept(&pmts[i]);
+        if (allowUnspecified && hr == E_NOTIMPL && fallback < 0)
+            fallback = i;
+        if (hr == S_OK)
         {
             DbgLog((LOG_TRACE, 20, L"QueryAcceptMediaTypes() - IPin:QueryAccept succeeded on index %d", i));
             return i;
         }
     }
-    return -1;
+    return fallback;
+}
+
+// Called with the graph stopped. ReconnectEx can hide a downstream ReceiveConnection
+// failure, so keep the previous connection available until the new type is accepted.
+HRESULT CLAVSplitter::SwitchARIBStream(CLAVOutputPin *pin, DWORD destination, const std::deque<CMediaType> &types)
+{
+    IPin *peer = nullptr;
+    HRESULT hr = pin->ConnectedTo(&peer);
+    if (FAILED(hr))
+        return hr;
+
+    CMediaType connection;
+    if (FAILED(peer->ConnectionMediaType(&connection)))
+        connection = pin->GetActiveMediaType();
+    const DWORD source = pin->GetStreamId();
+    auto previous = pin->SetNewMediaTypes(types);
+    pin->SetStreamId(destination);
+    m_pDemuxer->SetActiveStream(CBaseDemuxer::subpic, destination);
+
+    IGraphRebuildDelegate *delegate = nullptr;
+    bool delegated = false;
+    if (SUCCEEDED(GetSite(IID_IGraphRebuildDelegate, (void **)&delegate)) && delegate)
+    {
+        hr = delegate->RebuildPin(m_pGraph, pin);
+        delegate->Release();
+        delegated = SUCCEEDED(hr);
+    }
+
+    CMediaType *pending = nullptr;
+    if (!pin->IsConnected())
+        hr = VFW_E_NOT_CONNECTED;
+    else if (!delegated || hr == S_FALSE)
+    {
+        IPin *receiver = pin->GetConnected();
+        int index = QueryAcceptMediaTypes(receiver, types, !delegated);
+        if (index < 0)
+        {
+            // The synthetic off track sends no samples. An ARIB-only sink may reject UTF8.
+            hr = destination == NO_SUBTITLE_PID ? S_OK : VFW_E_TYPE_NOT_ACCEPTED;
+        }
+        else if (delegated)
+        {
+            pending = new CMediaType(types[index]);
+            hr = S_OK;
+        }
+        else
+        {
+            receiver->AddRef();
+            hr = m_pGraph->Disconnect(pin);
+            if (SUCCEEDED(hr))
+                hr = m_pGraph->Disconnect(receiver);
+            if (SUCCEEDED(hr))
+                hr = m_pGraph->ConnectDirect(pin, receiver, &types[index]);
+            receiver->Release();
+            if (SUCCEEDED(hr) && !pin->IsConnected())
+                hr = VFW_E_NOT_CONNECTED;
+        }
+    }
+
+    if (FAILED(hr) && !pin->IsConnected())
+    {
+        pin->SetNewMediaTypes({connection});
+        m_pGraph->Disconnect(peer);
+        const HRESULT restore = m_pGraph->ConnectDirect(pin, peer, &connection);
+        if (FAILED(restore))
+            hr = restore;
+        else if (destination == NO_SUBTITLE_PID)
+        {
+            pin->SetNewMediaTypes(types);
+            hr = S_OK;
+        }
+        else if (!previous.empty() && previous.front().subtype == MEDIASUBTYPE_ARIB_CAPTION &&
+                 previous.front() != connection)
+        {
+            // A delegated type change may only have reached the renderer on a sample.
+            pin->SendMediaType(new CMediaType(previous.front()));
+        }
+    }
+    peer->Release();
+
+    if (FAILED(hr))
+    {
+        pin->SetStreamId(source);
+        m_pDemuxer->SetActiveStream(CBaseDemuxer::subpic, source);
+        pin->SetNewMediaTypes(std::move(previous));
+        return hr;
+    }
+    pin->SendMediaType(pending);
+    return S_OK;
 }
 
 STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst, std::deque<CMediaType> pmts)
@@ -1349,6 +1454,9 @@ STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst,
         return S_OK;
 
     CLAVOutputPin *pPin = GetOutputPin(TrackNumSrc);
+    CheckPointer(pPin, VFW_E_NOT_FOUND);
+    if (pmts.empty())
+        return VFW_E_TYPE_NOT_ACCEPTED;
 
     DbgLog((LOG_TRACE, 20, L"::RenameOutputPin() - Switching %s Stream %d to %d",
             CBaseDemuxer::CStreamList::ToStringW(pPin->GetPinType()), TrackNumSrc, TrackNumDst));
@@ -1362,19 +1470,64 @@ STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst,
         HRESULT hr = S_OK;
 
         IMediaControl *pControl = nullptr;
-        hr = m_pGraph->QueryInterface(IID_IMediaControl, (void **)&pControl);
+        if (FAILED(hr = m_pGraph->QueryInterface(IID_IMediaControl, (void **)&pControl)))
+            return hr;
 
-        FILTER_STATE oldState;
+        FILTER_STATE oldState = State_Stopped;
         // Get the graph state
         // If the graph is in transition, we'll get the next state, not the previous
         hr = pControl->GetState(10, (OAFilterState *)&oldState);
         DbgLog((LOG_TRACE, 20, L"::RenameOutputPin() - IMediaControl::GetState returned %d (hr %x)", oldState, hr));
 
+        CMediaType advertised;
+        const bool aribSwitch = pPin->IsSubtitlePin() &&
+            (pmts.front().subtype == MEDIASUBTYPE_ARIB_CAPTION ||
+             pPin->GetActiveMediaType().subtype == MEDIASUBTYPE_ARIB_CAPTION ||
+             (pPin->GetMediaType(0, &advertised) == S_OK && advertised.subtype == MEDIASUBTYPE_ARIB_CAPTION));
+        REFERENCE_TIME resume = Packet::INVALID_TIME;
+        if (aribSwitch && SUCCEEDED(hr) && oldState != State_Stopped)
+        {
+            // The demux cursor may be seconds ahead of the current video sample.
+            IMediaSeeking *seeking = nullptr;
+            if (SUCCEEDED(m_pGraph->QueryInterface(&seeking)))
+            {
+                REFERENCE_TIME position;
+                if (seeking->IsUsingTimeFormat(&TIME_FORMAT_MEDIA_TIME) == S_OK &&
+                    seeking->GetCurrentPosition(&position) == S_OK && position >= 0 &&
+                    position < m_pDemuxer->GetDuration())
+                    resume = position;
+                seeking->Release();
+            }
+        }
+        if (aribSwitch && FAILED(hr))
+        {
+            pControl->Release();
+            return hr;
+        }
+
         // Stop the filter graph
         hr = pControl->Stop();
         DbgLog((LOG_TRACE, 20, L"::RenameOutputPin() - IMediaControl::Stop (hr %x)", hr));
 
+        if (aribSwitch && FAILED(hr))
+        {
+            pControl->Release();
+            return hr;
+        }
         Lock();
+
+        HRESULT switchResult = S_OK;
+        if (aribSwitch)
+        {
+            switchResult = SwitchARIBStream(pPin, TrackNumDst, pmts);
+            if (resume != Packet::INVALID_TIME)
+            {
+                m_rtNewStart = m_rtCurrent = resume;
+                m_rtLastStart = m_rtLastStop = Packet::INVALID_TIME;
+                m_LastSeekers.clear();
+            }
+            goto resumegraph;
+        }
 
         // Update Output Pin
         pPin->SetStreamId(TrackNumDst);
@@ -1495,7 +1648,7 @@ STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst,
             ReselectSubs(TrackNumDst);
         }
 
-        return hr;
+        return FAILED(switchResult) ? switchResult : hr;
     }
     else if (pPin)
     {
@@ -1505,6 +1658,8 @@ STDMETHODIMP CLAVSplitter::RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst,
         pPin->SetStreamId(TrackNumDst);
         m_pDemuxer->SetActiveStream(pPin->GetPinType(), TrackNumDst);
         pPin->SetNewMediaTypes(pmts);
+        if (pPin->IsSubtitlePin())
+            pPin->SendMediaType(nullptr);
 
         return S_OK;
     }

@@ -267,6 +267,7 @@ class __declspec(uuid("171252A0-8820-4AFE-9DF8-5C92B2D66B04")) CLAVSplitter
 
   public:
     CLAVOutputPin *GetOutputPin(DWORD streamId, BOOL bActiveOnly = FALSE);
+    HRESULT SwitchARIBStream(CLAVOutputPin *pin, DWORD destination, const std::deque<CMediaType> &types);
     STDMETHODIMP RenameOutputPin(DWORD TrackNumSrc, DWORD TrackNumDst, std::deque<CMediaType> pmts);
     STDMETHODIMP UpdateForcedSubtitleMediaType();
     STDMETHODIMP ReselectSubs(int pid);

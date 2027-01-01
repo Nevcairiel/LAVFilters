@@ -76,6 +76,7 @@ struct s_id_map nice_codec_names[] = {
     {AV_CODEC_ID_HDMV_PGS_SUBTITLE, "pgs"},
     {AV_CODEC_ID_DVD_SUBTITLE, "vobsub"},
     {AV_CODEC_ID_DVB_SUBTITLE, "dvbsub"},
+    {AV_CODEC_ID_ARIB_CAPTION, "ARIB"},
     {AV_CODEC_ID_SSA, "ssa/ass"},
     {AV_CODEC_ID_XSUB, "xsub"},
 };

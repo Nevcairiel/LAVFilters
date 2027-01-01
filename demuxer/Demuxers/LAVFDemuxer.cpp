@@ -488,6 +488,7 @@ trynoformat:
             m_avFormat->iformat->name, time(nullptr) - m_timeOpening));
     m_timeOpening = 0;
 
+    m_bFileInput = !byteContext || bFileSource;
     CHECK_HR(hr = InitAVFormat(pszFileName, bForce));
 
     SAFE_CO_FREE(fileName);
@@ -990,6 +991,8 @@ done:
 
 void CLAVFDemuxer::CleanupAVFormat()
 {
+    FlushARIB();
+    m_bFileInput = false;
     FlushMVCExtensionQueue();
     if (m_avFormat)
     {
@@ -1025,6 +1028,9 @@ HRESULT CLAVFDemuxer::SetActiveStream(StreamType type, int pid)
 
     if (type == audio)
         UpdateForcedSubtitleStream(pid);
+
+    if (type == subpic && pid != m_dActiveStreams[subpic])
+        FlushARIB();
 
     hr = __super::SetActiveStream(type, pid);
 
@@ -1497,6 +1503,13 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
 {
     CheckPointer(ppPacket, E_POINTER);
 
+    if (!m_aribPreroll.empty())
+    {
+        *ppPacket = m_aribPreroll.front().release();
+        m_aribPreroll.pop_front();
+        return S_OK;
+    }
+
     // If true, S_FALSE is returned, indicating a soft-failure
     bool bReturnEmpty = false;
 
@@ -1599,6 +1612,18 @@ STDMETHODIMP CLAVFDemuxer::GetNextPacket(Packet **ppPacket)
         {
             av_packet_unref(&pkt);
             return S_FALSE;
+        }
+
+        // Drop only the subtitle packets already covered by the recovery pass.
+        // File offsets stay ordered even when the TS clock wraps or jumps back.
+        if (m_aribPrerollEndPos >= 0 && pkt.stream_index == m_dActiveStreams[subpic])
+        {
+            if (pkt.pos >= 0 && pkt.pos <= m_aribPrerollEndPos)
+            {
+                av_packet_unref(&pkt);
+                return S_FALSE;
+            }
+            m_aribPrerollEndPos = -1;
         }
 
         if (m_DOVI.bBSFSplit && m_DOVI.bsf && pkt.stream_index == m_DOVI.nBLStreamId)
@@ -2142,6 +2167,16 @@ retry:
 
     FlushOnSeek();
 
+    const unsigned sub = m_dActiveStreams[subpic];
+    if (ret >= 0 && rTime > 0 && sub < m_avFormat->nb_streams &&
+        m_avFormat->streams[sub]->codecpar->codec_id == AV_CODEC_ID_ARIB_CAPTION)
+    {
+        // An unsupported subtitle pin may have a default selection but no downstream renderer.
+        std::unique_ptr<CMediaType> connected(m_pSettings->GetOutputMediatype(sub));
+        if (connected)
+            ProbeARIB(m_avFormat->streams[sub], rTime);
+    }
+
     return S_OK;
 }
 
@@ -2165,6 +2200,7 @@ STDMETHODIMP CLAVFDemuxer::Reset()
 
 void CLAVFDemuxer::FlushOnSeek()
 {
+    FlushARIB();
     for (unsigned i = 0; i < m_avFormat->nb_streams; i++)
     {
         init_parser(m_avFormat, m_avFormat->streams[i]);
@@ -2672,6 +2708,14 @@ STDMETHODIMP CLAVFDemuxer::AddStream(int streamId, bool bIsVideoEnhancementLayer
     stream s;
     s.pid = streamId;
 
+    // ISDB may only announce the language in the caption management group.
+    if (pStream->codecpar->codec_id == AV_CODEC_ID_ARIB_CAPTION)
+    {
+        const AVDictionaryEntry *language = av_dict_get(pStream->metadata, "language", nullptr, 0);
+        if (!language || !language->value[0] || !strcmp(language->value, "und"))
+            ProbeARIB(pStream);
+    }
+
     // Extract language
     const char *lang = nullptr;
     if (AVDictionaryEntry *dictEntry = av_dict_get(pStream->metadata, "language", nullptr, 0))
@@ -2691,6 +2735,8 @@ STDMETHODIMP CLAVFDemuxer::AddStream(int streamId, bool bIsVideoEnhancementLayer
     const char *title = lavf_get_stream_title(pStream);
     if (title)
         s.trackName = title;
+    if (s.trackName.empty() && pStream->codecpar->codec_id == AV_CODEC_ID_ARIB_CAPTION)
+        s.trackName = "ARIB";
 
     // determine if the stream is an EL stream
     if (bIsVideoEnhancementLayer == false && pStream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
